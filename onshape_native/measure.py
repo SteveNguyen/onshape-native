@@ -47,9 +47,10 @@ def values(reply):
 
 
 def fit(kind, single_a, single_b, pair, expect_mm=None):
-    """Fit numbers from Measure on entity a alone, b alone, and both, for a fit the caller declares. 'cylinder': bore and
-    shaft diameters, diametral clearance (checked by expect_mm), tightest radial gap, axis offset. 'planar': the gap
-    between the faces (checked by expect_mm). Parallel axes or faces are the caller's premise; Measure cannot check it."""
+    """Fit numbers from Measure on entity a alone, b alone, and both, for a fit the caller declares. 'cylinder': a is the
+    bore (hole), b the shaft; diameters, signed diametral clearance bore - shaft (negative = interference, checked by
+    expect_mm), tightest radial gap (clearance fits only), axis offset. 'planar': the gap between the faces (checked by
+    expect_mm). Parallel axes or faces are the caller's premise; Measure cannot check it."""
     if kind not in ("cylinder", "planar"):
         raise OnshapeError('fit is "cylinder" (bore and shaft) or "planar" (two flat faces).')
     if expect_mm is not None and (not isinstance(expect_mm, list) or len(expect_mm) != 2
@@ -63,17 +64,19 @@ def fit(kind, single_a, single_b, pair, expect_mm=None):
     out = {"fit": kind, "min_dist_mm": mm(gap), "max_dist_mm": mm(both["max dist"]) if "max dist" in both else None,
            "measured": {"a": a, "b": b, "pair": both}}
     if kind == "cylinder":
-        bore, shaft = max(a["diameter"], b["diameter"]), min(a["diameter"], b["diameter"])
+        bore, shaft = a["diameter"], b["diameter"]
         out.update(bore_d_mm=mm(bore), shaft_d_mm=mm(shaft), diametral_clearance_mm=mm(bore - shaft),
-                   min_radial_gap_mm=mm(gap), axis_offset_mm=None, checked="diametral_clearance_mm")
+                   min_radial_gap_mm=mm(gap) if bore > shaft else None, axis_offset_mm=None, checked="diametral_clearance_mm")
         if "parallel axis distance" in both:
             out["axis_offset_mm"] = mm(both["parallel axis distance"])  # measured by Onshape
-        elif gap <= 0:
-            out["note"] = "The cylinders touch or overlap: the axis offset is not derivable from Measure."
+        elif gap <= 0 or bore == shaft:
+            out["note"] = "The cylinder surfaces touch or cross: the axis offset is not derivable from Measure."
         else:
-            # Shaft inside the bore, parallel axes: tightest gap = (bore - shaft)/2 - offset.
-            out["axis_offset_mm"] = mm((bore - shaft) / 2 - gap)
-            out["note"] = "Axis offset assumes parallel axes with the shaft inside the bore."
+            # Parallel axes, nearly concentric: the surfaces are |bore - shaft|/2 - offset apart, for clearance
+            # (shaft inside the bore) and interference (shaft larger) alike.
+            out["axis_offset_mm"] = mm(abs(bore - shaft) / 2 - gap)
+            out["note"] = ("Interference fit (shaft larger than bore). " if shaft > bore else "") + \
+                "Axis offset assumes parallel, nearly concentric axes."
     else:
         out.update(gap_mm=mm(gap), checked="gap_mm", note="Gap assumes the faces are parallel and face each other.")
     if expect_mm is not None:

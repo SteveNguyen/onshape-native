@@ -3,6 +3,12 @@
 Versions follow the extension manifest (`extension/manifest.json`); each entry also
 covers the MCP server changes made since the previous bump. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixed
+- `measure_fit` cylinder: `a` is the bore and `b` the shaft; the diametral clearance is signed (negative = press
+  fit). It used to take the larger diameter as the bore, so a press fit read as a clearance.
+
 ## 0.7.5 — 2026-11-02
 
 ### Fixed

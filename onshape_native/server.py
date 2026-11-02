@@ -444,8 +444,9 @@ async def measure_fit(url: str, a: dict, b: dict, fit: Literal["cylinder", "plan
                       tab_id: int | None = None) -> str:
     """Verify one named fit with Onshape's own Measure tool in the open editor tab (read-only, no REST): two faces you know
     should fit. Entities: {face_id} in a Part Studio, {occurrence_path, face_id} in an assembly (face IDs from evaluate
-    topology in the part's Part Studio). fit="cylinder" (bore and shaft): diameters, diametral clearance, tightest radial
-    gap, axis offset. fit="planar" (two flat faces): gap. Both: min/max distance. expect_mm=[min, max] checks the
+    topology in the part's Part Studio). fit="cylinder": a is the bore (hole), b the shaft; diameters, signed diametral
+    clearance bore - shaft (negative = interference/press fit), tightest radial gap (clearance fits), axis offset.
+    fit="planar" (two flat faces): gap. Both: min/max distance. expect_mm=[min, max] checks the
     diametral clearance or the gap; there is no default. Parallelism is not measured (Measure's angle is unreliable):
     it is the premise of the declared fit."""
     if fit not in ("cylinder", "planar"):

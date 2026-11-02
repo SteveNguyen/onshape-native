@@ -64,6 +64,14 @@ def test_cylinder_fit_gives_diametral_clearance_and_axis_offset():
     assert out["checked"] == "diametral_clearance_mm" and out["in_range"] is True
 
 
+def test_press_fit_reports_negative_clearance_when_the_shaft_is_larger():
+    # Live 2026-11-02: bearing bore 16.0 on a printed sleeve 16.1; Measure's min distance is the 0.05 radial overlap.
+    out = measure.fit("cylinder", cylinder(0.016), cylinder(0.0161), reply(("Min dist:", 0.00005)), expect_mm=[-0.15, -0.05])
+    assert out["bore_d_mm"] == 16.0 and out["shaft_d_mm"] == 16.1
+    assert out["diametral_clearance_mm"] == pytest.approx(-0.1) and out["in_range"] is True
+    assert out["min_radial_gap_mm"] is None and out["axis_offset_mm"] == pytest.approx(0.0) and "interference" in out["note"].lower()
+
+
 def test_axis_offset_measured_by_onshape_is_used_as_is():
     pair = reply(("Min dist:", 0.00006), ("Parallel axis distance:", 0.00003))
     out = measure.fit("cylinder", cylinder(0.0102), cylinder(0.01), pair)
