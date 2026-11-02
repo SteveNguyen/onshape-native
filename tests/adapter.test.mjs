@@ -162,3 +162,10 @@ test('a native call the editor never answers ends after 60 s instead of holding 
   t.mock.timers.tick(60000);
   assert.match((await pending).error,/No reply from the editor within 60 s/);
 });
+
+// Onshape 1.223 (bundles captured 2026-11-02) moved the same exports to new module IDs.
+test('1.223 frontend profile resolves state',async()=>{
+  const modules=setup(undefined,true);
+  modules[58519]=modules[96402];modules[94403]=modules[87539];delete modules[96402];delete modules[87539];
+  assert.equal((await pageCommand({kind:'state',target})).microversion,micro);
+});

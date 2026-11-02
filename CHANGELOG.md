@@ -1,0 +1,81 @@
+# Changelog
+
+Versions follow the extension manifest (`extension/manifest.json`); each entry also
+covers the MCP server changes made since the previous bump. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## 0.7.5 — 2026-11-02
+
+### Fixed
+- Onshape client 1.223 moved the editor modules the injected adapters load; added the
+  1.223 profile (evidence: `docs/evidence/frontend-2026-11-02.md`).
+
+### Changed
+- `measure_fit`: the caller declares `fit="cylinder"|"planar"`; Measure's angle is never reported (unreliable).
+- `measure_fit` reads values by measurement type, not the translated label; uses Onshape's parallel axis distance when given.
+
+## 0.7.4 — 2026-10-29
+
+### Added
+- `measure_fit`: verify a named fit with Onshape's own Measure.
+- `view_control` zoom to a box (`box_mm`) or to Part Studio parts (`part_ids`).
+
+## 0.7.3 — 2026-10-29
+
+### Added
+- `feature(add)` places new features before a feature or inside a folder.
+- Unit tests for the extension worker.
+
+### Changed
+- `element_tree` takes the workspace revision from the open editor (one REST call less per read).
+- The editor-lag guard is dropped once the editor shows our write.
+
+### Fixed
+- Native calls time out after 60 s instead of hanging.
+- Measure goes on the document connection with the view id.
+- A null `tab_id` picks the single matching tab instead of failing with "Multiple matching tabs".
+- `interference_check` places reused overlap bodies at their own pair.
+
+## 0.7.2 — 2026-10-28
+
+### Changed
+- `inspect_model` asks the open editor for the revision; rate-guard keys share one budget per route.
+
+## 0.7.1 — 2026-10-28
+
+### Added
+- Sketch builder: fully constrained sketches from a short description.
+- Rate-limit avoidance: cached pinned reads, learned per-endpoint budgets, spaced calls.
+
+## 0.7.0 — 2026-10-28
+
+### Added
+- Rate guard for REST calls sent through the browser session.
+- `interference_check` on Part Studios.
+
+## 0.6.3 — 2026-10-28
+
+### Fixed
+- Probe the bridge over HTTP before opening the WebSocket.
+
+## 0.6.2 — 2026-10-28
+
+### Added
+- `interference_check`: Onshape's own assembly interference check.
+- `inspect_model` reports sketch solve status and sketch issues.
+
+## 0.6.1 — 2026-10-28
+
+### Added
+- `allow_create_documents` policy flag (off by default), also gating workspace copy and moves to a new document.
+- Popup as a Chrome side panel; "This tab only: read only" and "Add this tab" presets; links to granted and requested tabs.
+
+## 0.6.0 — 2026-10-27
+
+### Added
+- Tab-scoped access policy: per tab/branch read or write, document-action toggles, access requests,
+  one-shot approval for merge and restore, new popup layout.
+
+## 0.5.0 — 2026-10-26
+
+### Added
+- Access scoped to user-authorized documents, hardened bridge, view and section tools.

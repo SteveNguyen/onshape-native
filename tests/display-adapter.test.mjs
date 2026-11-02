@@ -187,3 +187,11 @@ test('zoom frames an exact box or Part Studio parts, without changing the model'
  await run('camera',{action:'zoom',occurrence_paths:[['part']]});
  assert.deepEqual(env.zoomed[0].max,[0.01,0.01,0.01]);
 });
+
+// Onshape 1.223 (bundles captured 2026-11-02) moved the same exports to new module IDs.
+test('1.223 frontend profile resolves display rows and section helpers',async()=>{
+ const env=setup({current:true}),m=env.modules;
+ for(const [from,to] of [[96402,58519],[87539,94403],[65443,62454],[41413,79244]]){m[to]=m[from];delete m[from];}
+ assert.equal((await run('inspect')).complete,true);
+ assert.equal((await run('camera',{action:'section',plane})).verified,true);
+});
