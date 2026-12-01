@@ -8,8 +8,9 @@ from urllib.parse import urlsplit, parse_qs
 
 from .catalog import Catalog
 from .client import Client, OnshapeError, Settings
-from .geometry import SUMMARY_SCRIPT, decode_fs, delta, feature_rows
+from .geometry import SUMMARY_SCRIPT, decode_fs, delta, feature_rows, sketch_status
 from .store import Store
+from . import sketch_builder
 
 
 class Service:
@@ -19,6 +20,29 @@ class Service:
         self.catalog = Catalog()
         self.store = Store(self.settings.cache_dir)
         self.locks = {}
+        self.written = {}  # (did, wid) -> microversion our last REST write produced; the editor may lag behind it
+
+    async def editor_microversion(self, target, configuration):
+        """The open editor's current revision, read without any REST call; None when it cannot be trusted."""
+        if target["wvm"] != "w" or configuration:
+            return None
+        try:
+            state = await self.client.command({"kind": "state", "target": {"did": target["did"], "wid": target["wvmid"], "eid": target["eid"]}})
+        except OnshapeError:
+            return None  # no open tab for this element (or several): use the REST read
+        micro = state.get("microversion")
+        if not micro or not state.get("connected", True) or not self.editor_caught_up(target["did"], target["wvmid"], micro):
+            return None
+        return micro
+
+    def editor_caught_up(self, did, wid, micro):
+        """False while the editor still lags behind our last REST write. Once it shows that write, the guard is dropped:
+        any later revision it shows is a newer edit (made in the editor itself, or by a collaborator)."""
+        written = self.written.get((did, wid))
+        if written and micro != written:
+            return False
+        self.written.pop((did, wid), None)
+        return True
 
     async def call(self, operation, path=None, query=None, body=None):
         method, url = self.catalog.resolve(operation, path or {}, query)
@@ -58,8 +82,14 @@ class Service:
         old = self.snapshot_data(previous) if previous else None
         if old and (old["target"] != target or old["configuration"] != configuration):
             raise OnshapeError("Previous snapshot refers to another element or configuration.")
-        raw = await self.call("getPartStudioFeatures", target, {"configuration": configuration, "noSketchGeometry": True})
-        micro = raw.get("sourceMicroversion")
+        # The features endpoint has one of the smallest daily budgets: ask the open editor for the revision first,
+        # then read features pinned to it (cacheable), or return unchanged without any REST call.
+        editor = await self.editor_microversion(target, configuration)
+        if editor and old and editor == old["microversion"] and (not geometry or old.get("geometry_complete")):
+            return {"snapshot": previous, "microversion": editor, "unchanged": True, "api_calls": 0}
+        at = {**target, "wvm": "m", "wvmid": editor} if editor else target
+        raw = await self.call("getPartStudioFeatures", at, {"configuration": configuration, "noSketchGeometry": True})
+        micro = raw.get("sourceMicroversion") or editor
         if not micro:
             raise OnshapeError("Feature response lacks sourceMicroversion; cannot construct a consistent snapshot.")
         if old and micro == old["microversion"] and (not geometry or old.get("geometry_complete")):
@@ -71,9 +101,13 @@ class Service:
                 "frame": {"coordinates": "Part Studio world, right-handed XYZ", "length": "mm", "volume": "mm^3"},
                 "geometry_complete": False}
         if geometry:
-            parts, measured = await asyncio.gather(
+            parts, measured, sketches = await asyncio.gather(
                 self.call("getPartsWMVE", self.pinned(data), {"configuration": configuration}),
-                self.eval(data, SUMMARY_SCRIPT))
+                self.eval(data, SUMMARY_SCRIPT),
+                self.call("getSketchInfo", self.pinned(data), {"output3D": "false"}))
+            solve = sketch_status(sketches)
+            for row in data["features"]:
+                row.update(solve.get(row["id"], {}))
             names = {p["partId"]: p.get("name") for p in parts}
             data["part_count"] = len(parts)
             data["parts"] = [{"id": p["partId"], "name": p.get("name"), "type": p.get("bodyType")} for p in parts]
@@ -87,6 +121,11 @@ class Service:
                   "feature_count": len(data["features"]), "geometry_complete": data["geometry_complete"],
                   "feature_errors": [f for f in data["features"] if f["status"] not in ("OK", "SUPPRESSED")],
                   "artifact_path": saved["path"]}
+        if geometry:
+            # Under-constrained sketches are worth surfacing even when every feature regenerates.
+            output["sketch_issues"] = [{k: f[k] for k in ("id", "name", "sketch_status", "sketch_not_well_defined") if k in f}
+                                       for f in data["features"] if "sketch_status" in f
+                                       and (f["sketch_status"] != "WELL_DEFINED" or "sketch_not_well_defined" in f)]
         if old and old.get("geometry_complete") == data.get("geometry_complete"):
             output["delta"] = delta(old, data)
         else:
@@ -110,9 +149,14 @@ class Service:
             raise OnshapeError("Combine all changes to the same feature into one edit entry.")
         raw = self.store.read(data["feature_artifact"])
         originals = {f["featureId"]: f for f in raw.get("features", [])}
-        work = []
+        work, sketches = [], set()
         for change in changes:
-            if action == "add":
+            if action == "add" and "sketch" in change:
+                if set(change) != {"sketch"}:
+                    raise OnshapeError("A sketch entry takes only the 'sketch' key.")
+                f = sketch_builder.build(change["sketch"])
+                sketches.add(len(work))
+            elif action == "add":
                 if change.get("featureId"):
                     raise OnshapeError("Do not reuse an existing featureId when adding a feature.")
                 if not change.get("featureType") or not change.get("name"):
@@ -149,7 +193,7 @@ class Service:
         result, micro = [], data["microversion"]
         lock = self.locks.setdefault(data["target"]["did"] + data["target"]["wvmid"], asyncio.Lock())
         async with lock:
-            for f in work:
+            for n, f in enumerate(work):
                 body = {"btType": "BTFeatureDefinitionCall-1406", "feature": f,
                         "sourceMicroversion": micro, "rejectMicroversionSkew": True,
                         "libraryVersion": data["libraryVersion"], "serializationVersion": data["serializationVersion"]}
@@ -165,8 +209,19 @@ class Service:
                                "name": f["name"], "state": response.get("featureState"),
                                "response": self.store.put(response)["artifact"]})
                 micro = response.get("sourceMicroversion")
+                if micro:
+                    self.written[(target["did"], target["wvmid"])] = micro
                 if not micro or response.get("microversionSkew") or response.get("featureState", {}).get("featureStatus") != "OK":
                     return {"completed": result, "stopped": True, "next": "Inspect regeneration errors; do not replay the batch."}
+                if n in sketches:
+                    # A built sketch counts only when Onshape's solver reports every entity defined.
+                    fid = result[-1]["id"]
+                    at = {"did": target["did"], "wvm": "m", "wvmid": micro, "eid": target["eid"]}
+                    info = await self.call("getSketchInfo", at, {"sketchId": fid, "output3D": "false"})
+                    result[-1].update(sketch_status(info).get(fid, {"sketch_status": "UNKNOWN"}))
+                    if result[-1]["sketch_status"] != "WELL_DEFINED" or "sketch_not_well_defined" in result[-1]:
+                        return {"completed": result, "stopped": True,
+                                "next": "The sketch is not fully defined: add the missing constraints (feature edit) before using it."}
         return {"completed": result, "microversion": micro, "next": "inspect_model(url, previous=snapshot) to verify geometry and refresh references"}
 
     async def write(self, operation, path, query, body, detail="summary"):

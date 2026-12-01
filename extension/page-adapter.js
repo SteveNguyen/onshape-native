@@ -4,6 +4,7 @@ export async function pageCommand(job) {
   "use strict";
   try {
   const MAX = 64 * 1024 * 1024;
+  const NATIVE_TIMEOUT = 60000;
   const target = job.target;
   if (location.origin !== "https://cad.onshape.com") throw new Error("Wrong origin.");
   if (target && location.pathname !== `/documents/${target.did}/w/${target.wid}/e/${target.eid}`) {
@@ -12,8 +13,9 @@ export async function pageCommand(job) {
   if (target && new URLSearchParams(location.search).get("configuration")) throw new Error("Native editor commands require an unconfigured workspace tab. Use REST for configurations.");
 
   if (job.kind === "rest") {
-    const decoded = decodeURIComponent(decodeURIComponent(job.path));
-    if (!/^\/api\/(?:v\d+\/)?[a-zA-Z]/.test(job.path) || /\.\.|[\\?#\x00]/.test(decoded)) throw new Error("Invalid API path.");
+    // Same canonical-path rule as policy.js: decode once; refuse double encoding, matrix params and control chars.
+    let decoded = null; try { decoded = decodeURIComponent(job.path); } catch {}
+    if (!/^\/api\/(?:v\d+\/)?[a-zA-Z]/.test(job.path) || decoded === null || /%25/i.test(job.path) || /\.\.|[;\\?#\x00-\x1f]/.test(decoded)) throw new Error("Invalid API path.");
     if (/\/(clientinfo|oauth|apikeys)(\/|$)/i.test(decoded) || (/\/users\/session\/?$/.test(decoded) && job.method !== "GET")) throw new Error("Authentication endpoint refused. Sign in through Onshape.");
     const url = new URL(job.path, location.origin);
     for (const [key, value] of Object.entries(job.query || {})) {
@@ -47,7 +49,7 @@ export async function pageCommand(job) {
     const bytes = new Uint8Array(length); let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
     const contentType = response.headers.get("content-type") || "";
-    const response_headers = Object.fromEntries(["etag","content-disposition","content-range","retry-after","x-ratelimit-remaining"]
+    const response_headers = Object.fromEntries(["etag","content-disposition","content-range","retry-after","x-rate-limit-remaining","x-ratelimit-remaining"]
       .filter(key=>response.headers.has(key)).map(key=>[key,response.headers.get(key)]));
     if (response.status === 304) return {status:304,body:null,response_headers};
     if (!length) return {status: response.status, body: {}, response_headers};
@@ -57,7 +59,7 @@ export async function pageCommand(job) {
     return {status: response.status, encoding: "base64", contentType, body: btoa(binary), response_headers};
   }
 
-  // Verified profiles: original 1.221 trace and assets captured 2026-10-20.
+  // Verified profiles: 1.224 bundles captured 2026-12-01; 1.223 2026-11-02; 1.222 2026-10-20; original 1.221 trace.
   // Keep this bootstrap identical in both injected functions (no worker closures).
   let require;
   const chunks = globalThis.webpackChunkNewton;
@@ -67,8 +69,10 @@ export async function pageCommand(job) {
   if (chunks.at(-1)?.[0]?.[0] === marker) chunks.pop();
   if (typeof require !== "function") throw new Error("Onshape webpack runtime is not initialized; wait for the editor.");
   const profiles = [
-    {classes:96402, controller:87539, registry:49857, sidebar:65443},
-    {classes:27940, controller:3392, registry:45867, sidebar:64725}
+    {classes:58519, controller:86407, registry:96119, sidebar:62454, webgl:79244},
+    {classes:58519, controller:94403, registry:17722, sidebar:62454, webgl:79244},
+    {classes:96402, controller:87539, registry:49857, sidebar:65443, webgl:41413},
+    {classes:27940, controller:3392, registry:45867, sidebar:64725, webgl:null}
   ];
   let profile, classes, controllerType;
   const failures = [];
@@ -94,6 +98,11 @@ export async function pageCommand(job) {
     const value = documentModel?.get("microversionId");
     return typeof value === "string" ? value : value?.theId || "";
   };
+  // bridge_status health probe: read-only, no model data. Reaching here proves the frontend profile resolved.
+  if (job.kind === "probe") {
+    const isClosed = controller.connection?.isClosed;
+    return {microversion: getMicroversion(), connected: typeof isClosed === "function" ? !isClosed.call(controller.connection) : null};
+  }
   // The serializer registry includes nested types absent from the public barrel,
   // e.g. partstudio.GBTPSOIdentity in material and assembly insertion payloads.
   const registry = require(profile.registry)?.E15;
@@ -176,6 +185,11 @@ export async function pageCommand(job) {
     const el = saved.nodes[job.control];
     if (!el?.isConnected || !el.getClientRects().length || el.disabled) throw new Error("Control unavailable.");
     if (el.matches('input[type="password"],input[type="file"]')) throw new Error("Use API upload or the browser for this control.");
+    // Heuristic label guard: the worker cannot see controls, so admin-looking ones
+    // need the per-document admin opt-in the worker sets from policy.
+    const label = el.getAttribute("aria-label") || el.getAttribute("title") || el.getAttribute("placeholder") || el.textContent || "";
+    if (job.admin_allowed !== true && /\b(share|public|permissions?|invite|transfer|owner(ship)?|webhooks?|delete document)\b/i.test(label))
+      throw new Error("Control looks like an admin action (sharing, permissions, ownership, webhooks, deletion). Ask the user to enable \"Allow admin actions\" for this document in the extension popup.");
     delete globalThis.__onshapeNativeUI;
     el.focus();
     if (job.action === "click") el.click();
@@ -204,22 +218,27 @@ export async function pageCommand(job) {
     "ui.sketch.GBTUiSketchFinishInferencing", "ui.sketch.GBTUiSketchChangeInferencingMode",
     "ui.sketch.GBTUiSketchAddRectangleCall", "ui.sketch.GBTUiSketchAddCircleCall",
     "ui.sketch.GBTUiSketchGetProjectionCall", "ui.sketch.GBTUiSketchAddDimensionCall",
-    "ui.sketch.GBTUiSketchModifyDimensionCall"
+    "ui.sketch.GBTUiSketchModifyDimensionCall",
+    // Replay-verified in native_catalog.VERIFIED.
+    "ui.assembly.GBTUiAssemblyInsertOccurrence", "ui.GBTUiBatchPartPropertyChange", "ui.assembly.GBTUiChangeOccurrenceFixedStatus",
+    "ui.GBTUiSpecifyFeature", "ui.document.GBTUiEditElementGroups", "partstudiofolders.GBTUiDeleteFolder", "ui.GBTUiReorderFeatures"
   ]);
   const reads = new Set(["ui.GBTUiGetFeatureSettingsCall", "ui.GBTUiMeasureCall",
     "ui.sketch.GBTUiSketchGetConstraintGraphCall", "ui.sketch.GBTUiSketchGetProjectionCall",
     "ui.GBTUiMassPropCall", "ui.GBTUiGetQueryDataCall", "ui.document.GBTUiQueryInsertables",
-    "ui.assembly.GBTUiAssemblyTreeItemDefinitionRequest"]);
+    "ui.assembly.GBTUiAssemblyTreeItemDefinitionRequest", "ui.GBTUiInterferenceCall"]);
   // Additional commands are allowed only when exported by the captured client
   // schema and present in the running serializer. Catalog labels them untested.
   if (!allowed.has(job.command) && (!job.command.includes("GBTUi") || !constructors.has(job.command) || /Response|Notification|DisplayData|ComputedData/.test(job.command))) {
     throw new Error("Native command is absent from the runtime schema.");
   }
+  if (!allowed.has(job.command) && !reads.has(job.command) && job.allow_untested_native !== true)
+    throw new Error("Untested native command refused. Ask the user to enable \"Advanced: allow untested native commands\" in the extension popup.");
   if (!reads.has(job.command) && (!job.expected_microversion || getMicroversion() !== job.expected_microversion)) {
     throw new Error("Native revision changed or unavailable. Read native_state before editing.");
   }
   if (job.body?.elementId && job.body.elementId !== target.eid) throw new Error("Body elementId differs from target.");
-  if (controller.connection?.isClosed?.() === true) throw new Error("Onshape editor is disconnected. Reconnect the exact tab before sending native commands; nothing was sent.");
+  if (controller.connection?.isClosed?.() === true) throw new Error("Onshape editor is disconnected. Ask the user to reload (F5) that tab, or to log in again if the session expired; nothing was sent.");
   const Type = constructors.get(job.command);
   if (!Type) throw new Error("Native command type unavailable.");
   const typedBody = {...job.body, $type: job.command};
@@ -229,11 +248,22 @@ export async function pageCommand(job) {
   // correlation; an invented UUID is not a documented editor message ID.
   if (Object.hasOwn(message, "messageId")) message.messageId = new Type().messageId;
   const before = getMicroversion();
-  const connection = controller.elementConnection;
+  // Measure belongs to the document connection and reports to one 3D view: the editor's measurement panel
+  // sends it there with its viewer's id (createMeasureCallForSelections).
+  const onDocument = job.command === "ui.GBTUiMeasureCall";
+  if (onDocument) {
+    message.viewerId = controller.getViewer?.()?.getViewerId?.() || "";
+    if (!message.viewerId) throw new Error("Editor 3D view unavailable for Measure; nothing was sent.");
+  }
+  const connection = onDocument ? controller.connection : controller.elementConnection;
   if (typeof connection?.callAndPromise !== "function") throw new Error("Native editor connection unavailable.");
   // The editor allocates call IDs, serializes typed messages, and correlates replies.
   // Never replay captured bytes: their IDs and transaction state are session-specific.
-  const result = await connection.callAndPromise(message);
+  // A command the editor never answers must not hold the extension's single command slot.
+  let timer;
+  const silent = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(
+    `No reply from the editor within ${NATIVE_TIMEOUT / 1000} s; outcome unknown. Inspect state before retrying.`)), NATIVE_TIMEOUT); });
+  const result = await Promise.race([connection.callAndPromise(message), silent]).finally(() => clearTimeout(timer));
   return bounded({result: plain(result), microversion_before: before, microversion_after: getMicroversion(),
     next: "Read native_state and check regeneration; an acknowledgement alone does not prove correct geometry."});
   } catch (error) {

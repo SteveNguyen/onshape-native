@@ -3,11 +3,17 @@ import {restGet} from "./rest-get.js";
 import {tabContext} from "./tab-context.js";
 import {displayCommand} from "./display-adapter.js";
 import {BRIDGE_TOKEN} from "./local-config.js";
+import {badgeFor} from "./requests.js";
+import {execute as executePipeline, fromPopup, popupStorageMessage} from "./execute.js";
+import {bridgeSession} from "./handshake.js";
 
 let socket = null;
 let heartbeat = null;
+let verified = null;  // the socket whose bridge proved the token
 let inFlight = false;
+let probing = false;
 const BASE = "ws://127.0.0.1:8766/extension";
+const HEALTH = "http://127.0.0.1:8766/health";
 
 async function settings() { return chrome.storage.local.get(["enabled"]); }
 
@@ -17,17 +23,33 @@ async function resolveTab(job) {
     const {did, wid, eid} = job.target;
     const pathname = `/documents/${did}/w/${wid}/e/${eid}`;
     const matches = tabs.filter(t => new URL(t.url).pathname === pathname);
-    if (job.tab_id === undefined && matches.length === 1) return matches[0];
+    // Python sends tab_id null when none is given.
+    if (job.tab_id == null && matches.length === 1) return matches[0];
     const selected = matches.find(t => t.id === job.tab_id);
     if (selected) return selected;
-    throw new Error(matches.length ? "Multiple matching tabs; provide tab_id from bridge_status." : "Open the exact target workspace/element in Comet.");
+    if (!matches.length) throw new Error("Open the exact target workspace/element in Comet.");
+    throw new Error(job.tab_id == null ? "Multiple matching tabs; provide tab_id from bridge_status." : "That tab_id does not show the target element; see bridge_status.");
   }
   const selected = job.tab_id ? tabs.find(t => t.id === job.tab_id) : tabs.find(t => t.active) || tabs[0];
   if (!selected) throw new Error("Open an Onshape tab in Comet.");
   return selected;
 }
 
-async function execute(job) {
+const connected = () => !!socket && verified === socket && socket.readyState === WebSocket.OPEN;
+
+// Live request count (orange) wins over ON/OFF; the popup's Allow/Deny changes "requests" in storage.
+async function refreshBadge() {
+  const {requests} = await chrome.storage.local.get("requests");
+  const badge = badgeFor(requests, Date.now(), connected());
+  chrome.action.setBadgeText({text: badge.text});
+  chrome.action.setBadgeBackgroundColor({color: badge.color ?? "#4b5563"});
+}
+
+// Authorize, file requests, consume approvals, run, record created objects: see execute.js (tested there).
+// The worker writes only "created", "requests", "consumed", "rate", never the popup's "policy"/"approvals"/"rate_limits".
+const execute = job => executePipeline(job, {storage: chrome.storage.local, run, refreshBadge});
+
+async function run(job, current) {
   if (job.kind === "rest" && job.method === "GET") return restGet(job);
   if (job.kind === "open") {
     const {did,wid,eid} = job.target;
@@ -38,7 +60,9 @@ async function execute(job) {
     return {tab_id:tab.id, url, status:tab.status, next:"Wait for native_state to succeed; opening a tab does not mean the editor is ready."};
   }
   if (job.kind === "tabs") {
-    return tabContext(chrome);
+    const probe = async (tabId, target) => (await chrome.scripting.executeScript({target: {tabId}, world: "MAIN",
+      func: pageCommand, args: [{kind: "probe", target}]}))?.[0]?.result;
+    return tabContext(chrome, current, probe);
   }
   const tab = await resolveTab(job);
   const results = await chrome.scripting.executeScript({target: {tabId: tab.id}, world: "MAIN",
@@ -49,22 +73,29 @@ async function execute(job) {
 
 async function connect() {
   const config = await settings();
-  if (!config.enabled || !BRIDGE_TOKEN || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
+  if (!config.enabled || !BRIDGE_TOKEN || probing || socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
+  // Chrome logs every refused WebSocket on the extension Errors page, so probe first: a refused fetch is a
+  // catchable rejection. Any HTTP answer means a bridge is listening (the unsigned probe gets 401).
+  probing = true;
+  try { await fetch(HEALTH, {cache: "no-store"}); } catch { return; } finally { probing = false; }
+  if (socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
   const current = new WebSocket(BASE);
   socket = current;
-  current.onopen = () => current.send(JSON.stringify({type: "hello", token: BRIDGE_TOKEN,
-    version:chrome.runtime.getManifest().version,
-    capabilities:["tab_context_v1", "assembly_sidebar_map_v1", "display_v1"]}));
+  // The bridge sends a challenge on accept; nothing runs until it proves the token.
+  const receive = bridgeSession(current, BRIDGE_TOKEN, {version:chrome.runtime.getManifest().version,
+    capabilities:["tab_context_v1", "assembly_sidebar_map_v1", "display_v1", "policy_v2"]});
   current.onmessage = async event => {
     let message;
     try { message = JSON.parse(event.data); } catch { return; }
-    if (message.type === "ready") {
-      chrome.action.setBadgeText({text: "ON"});
+    message = await receive(message);
+    if (message?.type === "ready") {
+      verified = current;
+      refreshBadge();
       clearInterval(heartbeat);
       heartbeat = setInterval(() => { if (current.readyState === WebSocket.OPEN) current.send(JSON.stringify({type: "ping"})); }, 20000);
       return;
     }
-    if (message.type !== "command") return;
+    if (message?.type !== "command") return;
     let result;
     if (inFlight) result = {error: "Previous command still running; inspect state before continuing."};
     else {
@@ -81,22 +112,26 @@ async function connect() {
   };
   current.onclose = () => {
     if (socket !== current) return;
-    socket = null; clearInterval(heartbeat); chrome.action.setBadgeText({text: "OFF"});
+    socket = null; clearInterval(heartbeat); refreshBadge();
   };
   current.onerror = () => current.close();
 }
 
 chrome.alarms.create("native-reconnect", {periodInMinutes: .5});
-chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === "native-reconnect") connect(); });
+chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === "native-reconnect") { connect(); refreshBadge(); } });  // refresh also drops expired requests from the badge
 chrome.runtime.onStartup.addListener(connect);
+chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && changes.requests) refreshBadge(); });
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   // Only this extension's popup can manage its connection; no page messaging.
-  if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL("popup.html")) return;
+  if (!fromPopup(sender, chrome.runtime)) return;
   if (message.type === "connect") {
     if (socket) socket.close(); socket = null;
     connect().then(() => reply({ok: true})); return true;
   }
-  if (message.type === "status") reply({connected: socket?.readyState === WebSocket.OPEN});
+  if (message.type === "status") reply({connected: connected()});
+  // resolve_request, revoke_created, revoke_created_grant: worker-owned storage (execute.js).
+  const pending = popupStorageMessage(message, sender, {storage: chrome.storage.local, runtime: chrome.runtime});
+  if (pending) { pending.then(() => reply({ok: true})); return true; }
   if (message.type === "disconnect") {
     if (socket) socket.close(); socket = null; clearInterval(heartbeat); reply({ok: true});
   }

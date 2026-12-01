@@ -2,6 +2,8 @@ import copy
 import pytest
 from pydantic import ValidationError
 from onshape_native.bridge import validate_job, BridgeError, create_app
+from onshape_native.client import BridgeAuth
+from onshape_native.config import mac
 from onshape_native.display import Reference, VisibilityChange, Display
 from onshape_native.store import Store
 from starlette.testclient import TestClient
@@ -52,12 +54,13 @@ def test_revision_and_exact_tab_required():
 
 def test_loaded_extension_capabilities_reported_and_old_workers_rejected():
     config={'host':'127.0.0.1','port':8766,'token':'x'*40}
-    client=TestClient(create_app(config),base_url="http://127.0.0.1:8766");auth={'Authorization':'Bearer '+config['token']}
+    client=TestClient(create_app(config),base_url="http://127.0.0.1:8766");auth=BridgeAuth(config['token'])
     with client.websocket_connect('/extension',headers={'origin':'chrome-extension://'+'a'*32}) as ws:
-        ws.send_json({'type':'hello','token':config['token']});ws.receive_json()
-        state=client.get('/health',headers=auth).json()
-        assert state['extension']=={'version':'unknown','capabilities':[]}
-        response=client.post('/command',headers=auth,json=job('inspect',{}))
+        nonce=ws.receive_json()['nonce']
+        ws.send_json({'type':'hello','nonce':'e'*32,'mac':mac(config['token'],f"ext\n{nonce}\n{'e'*32}"),'capabilities':['policy_v2']});ws.receive_json()
+        state=client.get('/health',auth=auth).json()
+        assert state['extension']=={'version':'unknown','capabilities':['policy_v2']}
+        response=client.post('/command',auth=auth,json=job('inspect',{}))
         assert response.status_code==400
         assert 'display_v1' in response.json()['error']
 
@@ -71,3 +74,33 @@ def test_snapshot_paging_keeps_exact_display_tab_and_fingerprint(tmp_path):
     assert saved['tab_id']==77
     assert saved['expected_state']==[['instance.mate',1,False,False,False]]
     assert d.page(saved,snapshot,0,10)['data']==rows
+
+
+@pytest.mark.parametrize('args',[
+ {'action':'zoom','box':[0,0,0,0.01,0.01,0.01]},
+ {'action':'zoom','part_ids':['JKD']},
+ {'action':'zoom','occurrence_paths':[['MpLBWsAGviJgbfSTU']]},
+])
+def test_zoom_takes_exactly_one_of_box_parts_or_occurrences(args):
+    assert validate_job(job('camera',args))
+
+
+@pytest.mark.parametrize('args',[
+ {'action':'zoom'},
+ {'action':'zoom','box':[0,0,0,0.01,0.01,0.01],'part_ids':['JKD']},
+ {'action':'zoom','box':[0,0,0,0.01,0.01]},
+ {'action':'zoom','box':[0,0,0,0.01,-0.01,0.01]},
+ {'action':'zoom','box':[0,0,0,float('nan'),0.01,0.01]},
+ {'action':'zoom','part_ids':['bad id']},
+ {'action':'fit','box':[0,0,0,0.01,0.01,0.01]},
+])
+def test_malformed_zoom_targets_are_rejected(args):
+    with pytest.raises(BridgeError): validate_job(job('camera',args))
+
+
+def test_zoom_box_in_mm_becomes_metres_with_a_margin():
+    from onshape_native.server import zoom_box
+    from onshape_native.client import OnshapeError
+    # 10 mm wide in x: 2 mm margin; flat in z: the 1 mm minimum.
+    assert zoom_box([0, 0, 5, 10, 20, 5]) == pytest.approx([-0.002, -0.004, 0.004, 0.012, 0.024, 0.006])
+    with pytest.raises(OnshapeError): zoom_box([0, 0, 0, -1, 1, 1])
