@@ -122,7 +122,7 @@ class Broker:
         async with self.command_lock:
             ws = self.extension
             if ws is None:
-                raise BridgeError("Extension disconnected. Connect Onshape Native in Comet.")
+                raise BridgeError("Extension disconnected. Check that the Onshape Native extension is loaded and enabled in the browser.")
             capabilities = (self.extension_info or {}).get("capabilities", [])
             # Document scoping lives in the extension; an older one cannot enforce it.
             if job.get("kind") != "tabs" and "policy_v2" not in capabilities:

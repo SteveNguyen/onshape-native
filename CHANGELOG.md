@@ -19,6 +19,9 @@ covers the MCP server changes made since the previous bump. Format: [Keep a Chan
 ### Changed
 - REST 401 reports an expired Onshape session (log in again, reload the editor tabs); 403 names both
   causes (no permission, or expired session). "Editor disconnected" errors say to reload the tab.
+- The installer and install docs download from this fork (`SteveNguyen/onshape-native`); the README
+  recommends the pinned `v0.7.6` install, explains the first tab grant, updating and the frontend
+  limitation; the agent skill says what to do when the editor or session is down.
 
 ### Known limitation
 - Each Onshape frontend release renumbers its modules; native tools stop with "Unsupported Onshape

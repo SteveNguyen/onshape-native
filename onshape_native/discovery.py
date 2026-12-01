@@ -67,7 +67,7 @@ MANUAL = [
     "For REST: api_catalog(schema=operation), then follow request/response $ref component names. Path keys must match exactly.",
     "For modeling: inspect_model, then feature_template to discover live feature types and parameter specifications.",
     "For native: native_catalog(search=exact_name), native_schema(url,name), and fresh native_state. Check evidence; a constructor is not proof of a callable RPC.",
-    "If still missing: inspect the actual action in Comet DevTools Network; route an observed /api/ request through api_request. Never guess endpoint or payload fields.",
+    "If still missing: inspect the actual action in the browser's DevTools Network tab; route an observed /api/ request through api_request. Never guess endpoint or payload fields.",
     "Use ui_inspect/ui_action only when backend execution is unavailable, then verify persisted server state. Do not replay an action already performed during research.",
 ]
 

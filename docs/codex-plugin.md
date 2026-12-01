@@ -43,7 +43,7 @@ Continue loading the configured extension from the original source directory's
 `extension` folder. The distributed copy deliberately omits `local-config.js`.
 The existing pairing works with the installed server. After Python changes,
 restart an existing companion; after extension changes, reload the extension in
-Comet, reviewing any newly requested permission before granting it. Reload is
+the browser, reviewing any newly requested permission before granting it. Reload is
 separate from installing the Codex plugin.
 
 Start a **new Codex task** after installation so its skill catalog and MCP tools

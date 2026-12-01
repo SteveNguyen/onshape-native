@@ -11,7 +11,7 @@ Client installation, account sign-in and browser extension approval are prerequi
 ## One setup command
 
 ```sh
-uv run --python 3.12 https://raw.githubusercontent.com/godbrigero/onshape-native/main/install.py --client codex
+uv run --python 3.12 https://raw.githubusercontent.com/SteveNguyen/onshape-native/main/install.py --client codex
 ```
 
 Choose `--client claude`, `--client both`, or `--client generic` as appropriate. Run the command from any directory. For an already downloaded checkout or release ZIP, use:
@@ -32,7 +32,7 @@ Useful options:
 The `main` URL above executes whatever is on that branch at the moment you run it, and installs that branch. Prefer a tag or commit SHA you have checked (for example on the GitHub commit page, or `git verify-commit`/`git verify-tag` in a clone), and pin both the raw script URL and `--ref` to it:
 
 ```sh
-uv run --python 3.12 https://raw.githubusercontent.com/godbrigero/onshape-native/<SHA>/install.py --client codex --ref <SHA>
+uv run --python 3.12 https://raw.githubusercontent.com/SteveNguyen/onshape-native/<SHA>/install.py --client codex --ref <SHA>
 ```
 
 Review the script before executing if required by your environment.
@@ -52,7 +52,7 @@ For `generic`, merge the generated `.mcp.json` server entry into your client's s
 
 ## Updates
 
-Repeat the remote command with the same destination, or update your checkout and rerun its `install.py`. Installer-managed source is replaced; keep code edits in a separate checkout. Existing pairing is reused. Restart the AI client afterward. Reload the browser extension only when its files change. If you selected a custom runtime, keep using it; managed remote installs remember it.
+Repeat the remote command with the same destination, or update your checkout and rerun its `install.py`. Installer-managed source is replaced; keep code edits in a separate checkout. Existing pairing is reused. Restart the AI client afterward, and click **reload** on the extension in the browser's extensions page (check its version in `bridge_status`). If you selected a custom runtime, keep using it; managed remote installs remember it.
 
 Do not share `.mcp.json`, `.runtime`, virtual environments, `extension/local-config.js`, or installer marker files. To distribute a clean source ZIP, run `uv run python scripts/package.py`. A recipient configures fresh pairing on their own computer.
 

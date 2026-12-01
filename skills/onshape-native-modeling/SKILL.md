@@ -14,8 +14,8 @@ MCP launcher starts or reuses the local HTTP companion. Do not request API keys.
 1. With a supplied link, call `resolve_target(url="USER_URL")`. With “this model”,
    “current window” or no link, call `resolve_target()`.
 2. Continue only with `status: "resolved"`. Record its `url`, target IDs and
-   `tab_id` as this task's scope. Current means the active Onshape tab in Comet's
-   last-focused normal browser window; a background tab is not a substitute.
+   `tab_id` as this task's scope. Current means the active Onshape tab in the
+   browser's last-focused normal window; a background tab is not a substitute.
    If `needs_selection`, ask for a URL or selection from its candidates. If
    `unavailable`, use `bridge_status` and the connection instructions below.
 3. Call `document_tree(url=URL)` to identify the element type, tabs and folders.
@@ -82,7 +82,7 @@ options; do not constrain an extrusion to a hardcoded depth-only wrapper.
 
 Use `api_request` for a documented or DevTools-observed `/api/` endpoint absent
 from the bundled catalog. If an operation remains unknown, inspect the actual
-workflow in Comet DevTools **Network**, including WebSocket messages. Do not paste
+workflow in the browser's DevTools **Network** tab, including WebSocket messages. Do not paste
 Console tracing code; honor the user's Network-only preference. Treat observed
 model changes as already executed. Native catalog entries marked `client-schema`
 are candidates, not tested recipes. Read evidence before invoking them.
@@ -256,11 +256,24 @@ If tools are missing, the plugin must be installed/enabled and the client sessio
 must load its MCP tools. Follow [device setup](../../docs/installation.md),
 [Claude Code setup](../../docs/claude-code.md) or
 [Codex setup](../../docs/codex-plugin.md).
-`bridge_status` reports loaded extension version, capabilities and connectivity.
-Display tools require `display_v1`; check `display_state.connected` separately
-for the Onshape editor connection. For current-window selection an
-older loaded worker needs reload; an explicit link still resolves locally. Do
-not rotate pairing material to fix an ordinary disconnected browser.
+`bridge_status` reports loaded extension version, capabilities and connectivity,
+and for each granted workspace element tab its `editor` state. Display tools
+require `display_v1`. For current-window selection an older loaded worker needs
+reload; an explicit link still resolves locally. Do not rotate pairing material
+to fix an ordinary disconnected browser.
+
+When the editor or the session is down, stop and tell the user; never retry in a
+loop or route around it:
+
+- `editor: "disconnected"`, or a tool error "Onshape editor is disconnected": ask
+  the user to reload (F5) that tab, then check `bridge_status` again.
+- `editor: "not_loaded"`: the browser unloaded the tab; ask the user to open it.
+- HTTP 401 ("session expired"), or a 403 while other calls fail too: ask the user
+  to log in to Onshape again and reload the editor tabs.
+- `editor: "unavailable"` with "Unsupported Onshape frontend build": Onshape
+  released a new client and the native tools need an extension update. Tell the
+  user; REST tools (`api_read`, `document_tree`, `inspect_model`, `evaluate`) still
+  work, so continue with read-only work if it helps.
 
 Read [agent guide](../../docs/agent-guide.md) for exact JSON arguments, hierarchy
 IDs, pagination, edit examples and authenticated HTTP formats. Read

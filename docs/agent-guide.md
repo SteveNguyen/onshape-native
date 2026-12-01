@@ -84,7 +84,7 @@ When a match is wrong or missing, use the exhaustive procedure:
    Nested native values use `$type`; REST definitions use `btType`. Replace all
    captured identities with current model identities. A constructor is not an RPC
    recipe or proof of successful execution.
-6. If the command remains unknown, perform the actual action in Comet while
+6. If the command remains unknown, perform the actual action in the browser while
    inspecting DevTools **Network**, including relevant WebSocket messages. Record
    method/path/body/response or typed message and prerequisites. Do not paste
    Console tracing code or bypass browser warnings. Redact credentials. A research
