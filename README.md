@@ -6,15 +6,15 @@ Use it with **Codex, Claude Code, or another client supporting local stdio MCP s
 
 ## Install
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and your AI client first. Then run this command in Terminal or PowerShell. It installs the stable release `v0.7.7`:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and your AI client first. Then run this command in Terminal or PowerShell. It installs the stable release `v0.7.8`:
 
 ```sh
-uv run --python 3.12 https://raw.githubusercontent.com/SteveNguyen/onshape-native/v0.7.7/install.py --client claude --ref v0.7.7
+uv run --python 3.12 https://raw.githubusercontent.com/SteveNguyen/onshape-native/v0.7.8/install.py --client claude --ref v0.7.8
 ```
 
 Replace `claude` with `codex`, `both`, or `generic`. Add `--directory "PATH"` to choose where the source and extension live. For a local checkout, run `uv run --python 3.12 install.py --client claude` instead.
 
-For the latest development version, replace both `v0.7.7` with `main` (or drop `--ref`): that runs whatever is on `main` when you run it ([details](docs/installation.md#one-setup-command)). Releases are listed under the repository's tags.
+For the latest development version, replace both `v0.7.8` with `main` (or drop `--ref`): that runs whatever is on `main` when you run it ([details](docs/installation.md#one-setup-command)). Releases are listed under the repository's tags.
 
 The installer downloads the server, creates its Python environment, generates private pairing data on your device, and registers the selected client. `generic` generates a `.mcp.json` entry to import into your client's MCP settings.
 
