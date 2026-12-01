@@ -6,21 +6,21 @@ Use it with **Codex, Claude Code, or another client supporting local stdio MCP s
 
 ## Install
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and your AI client first. Then run this command in Terminal or PowerShell. It installs the stable release `v0.7.6`:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and your AI client first. Then run this command in Terminal or PowerShell. It installs the stable release `v0.7.7`:
 
 ```sh
-uv run --python 3.12 https://raw.githubusercontent.com/SteveNguyen/onshape-native/v0.7.6/install.py --client claude --ref v0.7.6
+uv run --python 3.12 https://raw.githubusercontent.com/SteveNguyen/onshape-native/v0.7.7/install.py --client claude --ref v0.7.7
 ```
 
 Replace `claude` with `codex`, `both`, or `generic`. Add `--directory "PATH"` to choose where the source and extension live. For a local checkout, run `uv run --python 3.12 install.py --client claude` instead.
 
-For the latest development version, replace both `v0.7.6` with `main` (or drop `--ref`): that runs whatever is on `main` when you run it ([details](docs/installation.md#one-setup-command)). Releases are listed under the repository's tags.
+For the latest development version, replace both `v0.7.7` with `main` (or drop `--ref`): that runs whatever is on `main` when you run it ([details](docs/installation.md#one-setup-command)). Releases are listed under the repository's tags.
 
 The installer downloads the server, creates its Python environment, generates private pairing data on your device, and registers the selected client. `generic` generates a `.mcp.json` entry to import into your client's MCP settings.
 
 **Finish in your browser:** open its extensions page, enable Developer mode, choose **Load unpacked**, and select the extension folder printed by the installer. Sign in to Onshape, then restart your AI client. Browser approval cannot be automated by this installer.
 
-**Grant access before the first task:** the agent can only touch the Onshape tabs you grant. Open the document tab, click the extension icon (it opens as a side panel) and choose **Add this tab: read** or **read + write**. When the agent needs more, it files a request that shows in the panel for you to approve or deny.
+**Grant access before the first task:** the agent can only touch the Onshape tabs you grant. Open the document tab, click the extension icon (it opens as a side panel) and choose **Add this tab: read** or **read + write**. When the agent needs more, it files a request that shows in the panel for you to approve or deny. To insert parts from a library shared at a version only, open that library tab at the version and choose **Add this tab: read (this version)**. Onshape Standard Content (fasteners, bearings) needs no grant: it is always read only.
 
 The AI client, server and Chromium browser must run on the same computer. The installer handles macOS, Linux and Windows paths; full browser setup has been tested on macOS and Linux. See [installation and updates](docs/installation.md) and the [security model](docs/installation.md#security-model).
 

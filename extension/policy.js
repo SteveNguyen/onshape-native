@@ -2,7 +2,7 @@
 // The agent may be prompt-injected by model text, so every job is reduced to "needs"
 // (a tab in a branch, a whole branch, a document overview, a document action) and
 // each need must be granted by the user. Anything unclassified is refused.
-import {checkPolicy, effectivePolicy, unionBranches, tabMode, anyBranchMode, branchMode, branchHasWrite, hasAnyGrant, actionOn} from "./grants.js";
+import {checkPolicy, effectivePolicy, unionBranches, tabMode, anyBranchMode, branchMode, branchHasWrite, hasAnyGrant, actionOn, STANDARD_MAX} from "./grants.js";
 export {checkPolicy, effectivePolicy};
 
 const HEX = /^[0-9a-f]{24}$/i;
@@ -41,6 +41,7 @@ const NO_DOCUMENT = [
   ["POST", /^documents$/],           // createDocument; the new did is auto-authorized
   ["GET", /^translations\/[0-9a-f]{24}$/],  // translation status polling
   ["GET", /^translations\/translationformats$/],
+  ["GET", /^standardcontent\/list$/],  // Onshape Standard Content catalog (public, read only)
   // No content-hash thumbnails (thumbnails/<hash>): an image of a tab's content, not scoped by any document.
 ];
 // Exact path segments, never substrings of ids or names.
@@ -130,6 +131,8 @@ const DOC_ROUTES = [
   ["GET", `documents/${H}/w/[0-9a-f]{24}/mergepreview`, d => [overview(d)]],
   ["GET", `appelements/d/${H}/[wvm]/[0-9a-f]{24}/resolvereferences`, d => [overview(d)]],
   ["GET", `documents/d/${H}/externaldata/[0-9a-f]{24}`, d => [overview(d)]],
+  // Standard Content component parameters (sizes, lengths): a read of that component's document.
+  ["GET", `standardcontent/d/${H}/parametervalues`, d => [overview(d)]],
   // Per-tab properties (descriptions, part numbers) and insertable parts/features/variables are tab content:
   // a whole-branch read on that branch; on /v/ /m/ (and insertables/d/{did}/latest) no branch grant applies, so refused.
   ["GET", `metadata/d/${H}/w/${H}/e`, (d, w) => [branch(d, w, "read")]],
@@ -609,4 +612,20 @@ export function recordCreated(job, result, policy, created = {}, now = Date.now(
     unionBranches(merged, {[target]: grant});
     return {...created, grants: {...created.grants, [did]: {...created.grants?.[did], branches: merged}}};
   } catch { return null; }
+}
+
+// After a successful GET standardcontent/list (Onshape's public Standard Content catalog), returns the record
+// {ids, at} the worker stores as "standard_content", or null. The ids come only from Onshape's own response to that
+// exact route; effectivePolicy grants them read only. A query (e.g. ?standard=ISO) returns a subset: merged with
+// the previous record so one filtered listing never drops the others.
+export function recordStandardContent(job, result, previous, now = Date.now()) {
+  if (job.kind !== "rest" || job.method !== "GET" || result?.status !== 200 || !Array.isArray(result.body)) return null;
+  try {
+    const segs = segments(job.path);
+    if (segs.slice(segs[1] && /^v\d+$/.test(segs[1]) ? 2 : 1).join("/") !== "standardcontent/list") return null;
+  } catch { return null; }
+  const ids = result.body.map(item => plain(item) && typeof item.id === "string" && HEX.test(item.id) ? item.id.toLowerCase() : null);
+  if (!ids.length || ids.includes(null)) return null;
+  const merged = [...new Set([...(plain(previous) && Array.isArray(previous.ids) ? previous.ids.filter(id => typeof id === "string" && HEX.test(id)) : []), ...ids])];
+  return merged.length > STANDARD_MAX ? null : {ids: merged, at: now};
 }

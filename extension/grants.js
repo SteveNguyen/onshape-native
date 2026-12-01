@@ -32,7 +32,19 @@ function checkEntry(entry, what, star = false) {
     }
     branches[wid.toLowerCase()] = {...b, tabs};
   }
-  return {...entry, actions, branches};
+  // Version grants: read only, per tab of one version (e.g. a parts library shared at a version only).
+  if (entry.versions !== undefined && !plain(entry.versions)) throw malformed(what);
+  const versions = {};
+  for (const [vid, v] of Object.entries(entry.versions ?? {})) {
+    if (!HEX.test(vid) || !plain(v) || !optName(v.name) || !plain(v.tabs ?? {})) throw malformed(what);
+    const tabs = {};
+    for (const [eid, t] of Object.entries(v.tabs ?? {})) {
+      if (!HEX.test(eid) || !plain(t) || t.mode !== "read" || !optName(t.name)) throw malformed(what);
+      tabs[eid.toLowerCase()] = {...t};
+    }
+    versions[vid.toLowerCase()] = {...v, tabs};
+  }
+  return {...entry, actions, branches, ...(Object.keys(versions).length ? {versions} : {})};
 }
 
 function checkDocs(docs, what, star = false) {
@@ -70,7 +82,7 @@ export function unionBranches(into, from) {
 
 // The popup writes "policy" and the worker writes only "created" ({docs, grants}), so neither
 // overwrites the other. Popup entries win for actions; grants are unioned. Old flat v1 maps are ignored.
-export function effectivePolicy(policy, created = {}) {
+export function effectivePolicy(policy, created = {}, standard = undefined) {
   const base = checkPolicy(policy);
   if (!plain(created)) throw malformed("created-document");
   const docs = {...base.docs};
@@ -94,7 +106,22 @@ export function effectivePolicy(policy, created = {}) {
     docs[id] = {...docs[id], branches: structuredClone(docs[id].branches)};
     unionBranches(docs[id].branches, branches);
   }
+  // Onshape Standard Content (public, read-only fasteners and parts): the document ids Onshape's own
+  // standardcontent/list returned (worker-written "standard_content"). Read in every branch/version, never write,
+  // never an action. A malformed record grants nothing.
+  for (const id of standardIds(standard)) {
+    const branches = docs[id] ? structuredClone(docs[id].branches) : {};
+    unionBranches(branches, {"*": {all: "read", tabs: {}}});
+    docs[id] = docs[id] ? {...docs[id], branches} : {source: "standard", actions: Object.fromEntries(ACTIONS.map(a => [a, false])), branches};
+  }
   return {...base, docs};
+}
+
+export const STANDARD_MAX = 5000;
+// Valid ids of a "standard_content" record ({ids: [...], at}); anything malformed yields none.
+export function standardIds(standard) {
+  if (!plain(standard) || !Array.isArray(standard.ids) || standard.ids.length > STANDARD_MAX) return [];
+  return standard.ids.every(id => typeof id === "string" && HEX.test(id)) ? [...new Set(standard.ids.map(id => id.toLowerCase()))] : [];
 }
 
 const branchesOf = (policy, did) => policy.docs?.[did?.toLowerCase()]?.branches ?? {};
@@ -110,10 +137,14 @@ export function tabMode(policy, did, wid, eid) {
   return max(b[wid?.toLowerCase()]?.tabs?.[eid?.toLowerCase()]?.mode, branchMode(policy, did, wid));
 }
 
+const versionsOf = (policy, did) => policy.docs?.[did?.toLowerCase()]?.versions ?? {};
+
 // Strongest mode on a tab over every branch (history and references are branch-independent reads).
+// A version grant counts here as read: it never reaches tabMode/branchMode, so it cannot read or edit a branch.
 export function anyBranchMode(policy, did, eid) {
   let mode = null;
   for (const b of Object.values(branchesOf(policy, did))) mode = max(mode, max(b.tabs?.[eid?.toLowerCase()]?.mode, b.all));
+  for (const v of Object.values(versionsOf(policy, did))) if (v.tabs?.[eid?.toLowerCase()]) mode = max(mode, "read");
   return mode;
 }
 
@@ -139,7 +170,33 @@ export function grantTab(policy, did, wid, eid, mode, names = {}) {
 }
 
 export const hasAnyGrant = (policy, did) =>
-  Object.values(branchesOf(policy, did)).some(b => b.all || Object.keys(b.tabs ?? {}).length > 0);
+  Object.values(branchesOf(policy, did)).some(b => b.all || Object.keys(b.tabs ?? {}).length > 0) ||
+  Object.values(versionsOf(policy, did)).some(v => Object.keys(v.tabs ?? {}).length > 0);
+
+// Read grant on one tab at one version (popup-side, pure). Versions are immutable: read is the only mode.
+export function grantVersionTab(policy, did, vid, eid, names = {}) {
+  if (!HEX.test(did) || !HEX.test(vid) || !HEX.test(eid)) throw new Error("grantVersionTab: invalid id");
+  const p = structuredClone(checkPolicy(policy));
+  const entry = p.docs[did.toLowerCase()] ??= {added: Date.now(), source: "user", actions: Object.fromEntries(ACTIONS.map(a => [a, false])), branches: {}};
+  const version = (entry.versions ??= {})[vid.toLowerCase()] ??= {tabs: {}};
+  const tab = version.tabs[eid.toLowerCase()] = {...version.tabs[eid.toLowerCase()], mode: "read"};
+  for (const [target, key] of [[entry, "doc"], [version, "version"], [tab, "tab"]]) if (bound(names?.[key])) target.name = bound(names[key]);
+  return p;
+}
+
+// Removes a version tab grant and prunes empty version/doc entries.
+export function revokeVersionTab(policy, did, vid, eid) {
+  const p = structuredClone(checkPolicy(policy));
+  const entry = p.docs[did.toLowerCase()], versions = entry?.versions, v = versions?.[vid.toLowerCase()];
+  if (!v) return p;
+  delete v.tabs[eid.toLowerCase()];
+  if (!Object.keys(v.tabs).length) delete versions[vid.toLowerCase()];
+  if (!Object.keys(versions).length) delete entry.versions;
+  if (!entry.versions && !Object.keys(entry.branches).length && !ACTIONS.some(a => entry.actions[a])) delete p.docs[did.toLowerCase()];
+  return p;
+}
+
+export const versionTabGranted = (policy, did, vid, eid) => !!versionsOf(policy, did)[vid?.toLowerCase()]?.tabs?.[eid?.toLowerCase()];
 
 export const actionOn = (policy, did, action) => policy.docs?.[did?.toLowerCase()]?.actions?.[action] === true;
 
@@ -188,7 +245,7 @@ export function setTab(policy, ctx, eid, mode, now = Date.now()) {
   if (!b) return p;
   delete b.tabs[eid];
   if (!b.all && !Object.keys(b.tabs).length) delete entry.branches[wid];
-  if (!Object.keys(entry.branches).length && !ACTIONS.some(a => entry.actions[a])) delete p.docs[did];
+  if (!Object.keys(entry.branches).length && !entry.versions && !ACTIONS.some(a => entry.actions[a])) delete p.docs[did];
   return p;
 }
 
@@ -294,14 +351,24 @@ export function summary(policy, ctx) {
   if (p.allow_create_documents === true) tail.push("Advanced: creating new documents is ON.");
   const others = Object.entries(all).filter(([w, b]) => w !== wid && w !== "*" && (b.all || Object.keys(b.tabs ?? {}).length));
   if (others.length) tail.push(`+ ${others.length} other branch${others.length > 1 ? "es" : ""} with grants.`);
+  // Version grants (read only): counted in every summary so access is never under-stated.
+  // Names are Onshape text: quoted and neutralized as in q() below, so they cannot forge sentences.
+  const quoted = n => { const c = bound(n).replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").replace(/"/g, "’").trim(); return c && `"${c}"`; };
+  const versionTabs = Object.values(versionsOf(p, did)).flatMap(v => Object.entries(v.tabs ?? {}));
+  if (versionTabs.length) tail.push(`Read only at a version: ${versionTabs.length} tab${versionTabs.length > 1 ? "s" : ""}` +
+    ` (${versionTabs.map(([e, t]) => quoted(t.name) || e).join(", ")}).`);
   if (!hasAnyGrant(p, did)) {
     return tail.length ? ["Claude has no tab access in this document.", ...tail].join(" ") : "Claude has no access to this document.";
+  }
+  if (!wid || !Object.values(all).some(b => b.all || Object.keys(b.tabs ?? {}).length)) {
+    // Version page, or a document granted only at versions: no branch sentence.
+    return [!Object.values(all).some(b => b.all || Object.keys(b.tabs ?? {}).length) ? "Claude has no branch access in this document." : "Branch grants apply on branch pages.", ...tail].join(" ");
   }
   // This branch plus the "*" wildcard: tabs take the max mode, whole-branch the max of both.
   const mm = {}; for (const b of [here, star]) if (b) unionBranches(mm, {m: b});
   const m = mm.m ?? {tabs: {}};
   // Names are Onshape text: quote them (inner quotes and control chars neutralized) so they cannot forge sentences.
-  const q = n => { const c = bound(n).replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").replace(/"/g, "\u2019").trim(); return c && `"${c}"`; };
+  const q = quoted;
   // Classify by EFFECTIVE mode (tab, whole branch, "*"), like tabMode.
   const names = mode => Object.entries(m.tabs).filter(([, t]) => max(t.mode, m.all) === mode).map(([e]) => q(tabName(ctx, e)) || q(m.tabs[e].name) || e);
   const bn = q(ctx.branchName) || wid;
