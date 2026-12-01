@@ -44,6 +44,17 @@ The user grants access in the extension popup per document, branch and tab
 (read or write), plus document actions (versions, branches, merge, tabs, admin).
 Reading other tabs' names (`document_tree`) is allowed; their content is not.
 
+Parts from other documents:
+
+- A library shared at a version only (e.g. a screw library): ask the user to open
+  that library tab at the version and click **Add this tab: read (this version)**.
+  That grant is read only and covers reading that tab and inserting from it.
+- Onshape Standard Content (fasteners, bearings, inserts): call
+  `api_read(operation="getStandardContentList")` once. The extension then treats
+  every listed component document as read only, so reading its parameters
+  (`getParameterValuesForId`) and inserting it into a granted assembly work without
+  a popup grant. They are never writable.
+
 When a call is refused and the error says an access request was filed: stop.
 Tell the user exactly what was requested (tab, branch, read/write or action) and
 why you need it, then wait for them to approve it in the popup before retrying.

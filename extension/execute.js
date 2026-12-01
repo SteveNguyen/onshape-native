@@ -1,12 +1,12 @@
 // The worker's command pipeline and popup storage messages, with storage and the page runner injected so they
 // are testable without a browser. `storage` is chrome.storage.local (get(keys) / set(items), both promises).
-// The worker writes only "created", "requests", "consumed", "rate"; the popup writes "policy", "approvals", "rate_limits".
-import {AccessError, authorize, applyPolicy, effectivePolicy, recordCreated} from "./policy.js";
+// The worker writes only "created", "requests", "consumed", "rate", "standard_content"; the popup writes "policy", "approvals", "rate_limits".
+import {AccessError, authorize, applyPolicy, effectivePolicy, recordCreated, recordStandardContent} from "./policy.js";
 import {describeJob, fileRequest, pruneApprovals} from "./requests.js";
 import {revokeCreatedGrant} from "./grants.js";
 import {check as checkRate, record as recordRate} from "./rate-guard.js";
 
-const stored = storage => storage.get(["policy", "created", "requests", "approvals", "consumed"]);
+const stored = storage => storage.get(["policy", "created", "requests", "approvals", "consumed", "standard_content"]);
 
 // A refused agent call becomes a popup request for exactly the missing need. Never masks the refusal.
 export async function fileAccessRequest(storage, job, error, refreshBadge = async () => {}) {
@@ -22,8 +22,8 @@ export async function fileAccessRequest(storage, job, error, refreshBadge = asyn
 // deps: {storage, run(job, current) -> result, refreshBadge?, sleep?(ms)}.
 export async function execute(job, {storage, run, refreshBadge, sleep = ms => new Promise(r => setTimeout(r, ms))}) {
   // The popup-managed policy is authoritative; bridge-supplied trust fields are overwritten.
-  const {policy, created, approvals: rawApprovals, consumed: rawConsumed} = await stored(storage);
-  const current = effectivePolicy(policy, created);
+  const {policy, created, approvals: rawApprovals, consumed: rawConsumed, standard_content: standard} = await stored(storage);
+  const current = effectivePolicy(policy, created, standard);
   const now = Date.now();
   const {approvals, consumed} = pruneApprovals(rawApprovals, rawConsumed, now);
   const original = job;
@@ -56,6 +56,9 @@ export async function execute(job, {storage, run, refreshBadge, sleep = ms => ne
     const updated = recordCreated(job, result, latest.policy, latest.created);
     if (updated) await storage.set({created: updated});
   }
+  // Onshape's Standard Content listing: its document ids become read-only grants (effectivePolicy).
+  const listed = recordStandardContent(job, result, standard, Date.now());
+  if (listed) await storage.set({standard_content: listed});
   return result;
 }
 

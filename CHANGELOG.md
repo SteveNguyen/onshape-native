@@ -3,9 +3,17 @@
 Versions follow the extension manifest (`extension/manifest.json`); each entry also
 covers the MCP server changes made since the previous bump. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.7.7 — 2026-12-01
 
 ### Added
+- Read-only version grants: on a document opened at a version (e.g. a parts library shared at a version
+  only), the popup offers "Add this tab: read (this version)". It allows reading that tab at versions and
+  inserting from it, never a branch, another tab or a write. A refused read request can be approved from
+  that version page.
+- Onshape Standard Content: after `getStandardContentList` (now allowed), the worker records the listed
+  component documents from Onshape's own response and treats them as read only, so their parameters can
+  be read and they can be inserted into granted assemblies. Never writable, no document actions; the popup
+  shows them as one line.
 - `scripts/frontend_profile.py`: checks the live Onshape build against the newest extension profile and
   finds the new module IDs from the public bundles (`--apply` inserts them in both adapters, `--evidence`
   writes the record). Procedure in `docs/frontend-updates.md`.

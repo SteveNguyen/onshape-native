@@ -1,7 +1,7 @@
 // Access requests and one-shot approvals. Pure: the worker files requests (it owns "requests"),
 // only the popup turns one into a grant or approval, and only by exactly the requested need.
 // A request is data from a refused agent call: approve() re-validates it and never trusts more than the need.
-import {ACTIONS, bound, checkPolicy, grantTab, hasAnyGrant} from "./grants.js";
+import {ACTIONS, bound, checkPolicy, grantTab, grantVersionTab, hasAnyGrant} from "./grants.js";
 
 const HEX = /^[0-9a-f]{24}$/i;
 const MODES = ["read", "write"];
@@ -75,6 +75,11 @@ export function approve(policy, request, ctx) {
 
   if (need.type === "tab") {
     if (!MODES.includes(need.mode) || !HEX.test(need.eid ?? "")) return no("Malformed request.");
+    // A branch-free read while the user views this document at a version (e.g. a library shared at a version
+    // only) is granted on that version: read only, and only for a tab of this document.
+    const ctxVid = typeof ctx?.vid === "string" && HEX.test(ctx.vid) ? ctx.vid.toLowerCase() : null;
+    if (here && !need.wid && ctxVid && need.mode === "read")
+      return {policy: grantVersionTab(policy, did, ctxVid, need.eid, {doc: ctx.names?.doc, tab: ctx.eid === need.eid ? ctx.names?.tab : undefined}), ok: true};
     // A branch-free read (wid null) is granted on the branch the user is viewing.
     const wid = need.wid ?? (here ? ctxWid : null);
     if (!wid || !HEX.test(wid)) return no(OPEN_FIRST);

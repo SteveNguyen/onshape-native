@@ -201,6 +201,9 @@ test('rest without a path document id is refused except a small allowlist', () =
   allowed(rest('/api/v10/documents', 'POST', {body: {name: 'New'}}));
   allowed(rest(`/api/v6/translations/${C}`));
   allowed(rest('/api/v6/translations/translationformats'));
+  // The public Standard Content catalog is a read; nothing else under standardcontent without a document.
+  allowed(rest('/api/v10/standardcontent/list', 'GET', {query: {standard: 'ISO'}}));
+  refused(rest('/api/v10/standardcontent/list', 'POST'), /no document id/i, policy());
   // The comments collection is scoped by its document and element, which must be granted.
   allowed(rest('/api/v6/comments', 'GET', {query: {did: A, eid: E}}));
   allowed(rest('/api/v6/comments', 'POST', {body: {documentId: A, workspaceId: W, elementId: E, message: 'hi'}}));
@@ -928,6 +931,21 @@ test('element ids are scoped to every document the object names (BTDrawingParams
     [tab(A, W, E, 'write'), tab(B, null, T, 'read')]);
   // Version/microversion keys of the external document are still scanned as documents (fail closed).
   refused(rest(path, 'POST', {body: {documentId: C, externalDocumentId: B, externalDocumentVersionId: V, elementId: SECRET}}), new RegExp(V), bSecret);
+});
+
+test('a version-only read grant on a library tab allows inserting from it, and nothing more', () => {
+  // Library B is shared at version V only: the user granted read on its tab E2 at V.
+  const lib = effectivePolicy({version: 2, docs: {[A]: {branches: {[W]: {tabs: {[E]: {mode: 'write'}}}}},
+    [B]: {branches: {}, versions: {[V]: {tabs: {[E2]: {mode: 'read'}}}}}}});
+  const insert = rest(`/api/v10/assemblies/d/${A}/w/${W}/e/${E}/instances`, 'POST', {body: {documentId: B, elementId: E2, versionId: V}});
+  allowed(insert, lib);
+  allowed(rest(`/api/v10/partstudios/d/${B}/v/${V}/e/${E2}/features`), lib);         // read the library tab at a version
+  refused(rest(`/api/v10/partstudios/d/${B}/w/${W}/e/${E2}/features`), /No read access/, lib);  // never a branch
+  refused(rest(`/api/v10/partstudios/d/${B}/v/${V}/e/${E}/features`), /No read access/, lib);   // never another tab
+  const other = rest(`/api/v10/assemblies/d/${A}/w/${W}/e/${E}/instances`, 'POST', {body: {documentId: B, elementId: E, versionId: V}});
+  refused(other, /No read access/, lib);
+  // A version grant is read only, by construction.
+  assert.throws(() => effectivePolicy({version: 2, docs: {[B]: {branches: {}, versions: {[V]: {tabs: {[E2]: {mode: 'write'}}}}}}}), /malformed/);
 });
 
 test('metadata listing and insertables need whole-branch read on /w/ and are refused on /v/ /m/', () => {

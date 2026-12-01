@@ -1,5 +1,5 @@
 import {didFromUrl, docName, docLabel, targetFromUrl} from "./policy.js";
-import {ACTIONS, PRESETS, actionOn, addTab, applyPreset, bound, branchMode, checkPolicy, createdGrantRevocations, effectivePolicy, presetOf, revokeDocument, setAction, seedFromCreated, setTab, summary, tabMode} from "./grants.js";
+import {ACTIONS, PRESETS, actionOn, addTab, applyPreset, bound, branchMode, checkPolicy, createdGrantRevocations, effectivePolicy, grantVersionTab, presetOf, revokeDocument, revokeVersionTab, setAction, seedFromCreated, setTab, standardIds, summary, tabMode, versionTabGranted} from "./grants.js";
 import {approve, approveOnce, liveRequests} from "./requests.js";
 import {branchNames, tabsFromContents} from "./listings.js";
 import {summary as rateSummary} from "./rate-guard.js";
@@ -21,7 +21,8 @@ const el = (tag, props = {}, ...children) => { const node = Object.assign(docume
 // All model/Onshape text goes through textContent (el props or text children), never innerHTML.
 
 // This popup writes only "policy", "approvals" and "rate_limits"; the worker writes "created", "requests", "consumed", "rate".
-// ctx: the active Onshape tab {did, wvm, wid, eid, docName, branchName, tabs}; wid/eid are "" off a /w/ URL. Names come only from our own listings.
+// ctx: the active Onshape tab {did, wvm, wid, vid, eid, docName, branchName, tabs}; wid is "" off a /w/ URL, vid "" off a /v/ URL,
+// eid "" unless one of those shows a tab. Names come only from our own listings.
 let ctx = null, branches = {}, listingError = false;
 const reasons = new Map();  // request id -> why Allow was refused
 const TYPES = {PARTSTUDIO: "Part Studio", ASSEMBLY: "Assembly", DRAWING: "Drawing", BLOB: "File", FEATURESTUDIO: "Feature Studio", VARIABLESTUDIO: "Variables"};
@@ -29,7 +30,7 @@ const tabLabel = t => `${t.name || t.eid}${t.type ? ` (${TYPES[t.type] ?? t.type
 const openTab = () => ctx?.tabs.find(t => t.eid === ctx.eid);
 
 async function load() {
-  const s = await chrome.storage.local.get(["policy", "created", "requests", "approvals"]);
+  const s = await chrome.storage.local.get(["policy", "created", "requests", "approvals", "standard_content"]);
   let stored, eff;
   try { stored = checkPolicy(s.policy); } catch { stored = {...checkPolicy(undefined), stale: true, malformed: true}; }
   try { eff = effectivePolicy(s.policy, s.created ?? undefined); } catch { eff = stored.malformed ? checkPolicy(undefined) : stored; }
@@ -62,7 +63,11 @@ function describe(need) {
     case "tab": {
       const name = tab ? `"${tabLabel(tab)}"` : `tab ${eid}`;
       // A branch-free need is granted on the branch the popup shows, so say which.
-      if (!wid) return here && ctx.wvm === "w" ? `${mode} ${name} on this branch (${ctx.branchName || ctx.wid})` : `${mode} ${name} in any branch${where} (open this document to approve)`;
+      if (!wid) {
+        if (here && ctx.wvm === "w") return `${mode} ${name} on this branch (${ctx.branchName || ctx.wid})`;
+        if (here && ctx.wvm === "v" && need.mode === "read") return `READ ${name} at this version (read only)`;
+        return `${mode} ${name} in any branch${where} (open this document to approve)`;
+      }
       return `${mode} ${name} in ${branch}${where}`;
     }
     case "branch": return `${mode} the whole branch ${branch}${where}`;
@@ -117,7 +122,7 @@ function banner(s, r) {
     const s = await load();
     const base = seedFromCreated(s.base, s.created, need.did);  // a created document keeps its actions
     const names = {doc: ctx?.docName, branch: ctx?.branchName, tab: openTab()?.name};
-    const res = approve(base, r, {did: ctx?.did, wid: ctx?.wid, eid: ctx?.eid, names});
+    const res = approve(base, r, {did: ctx?.did, wid: ctx?.wid, vid: ctx?.vid, eid: ctx?.eid, names});
     if (!res.ok) { reasons.set(r.id, res.reason); return render(); }
     delete res.policy.stale;
     await chrome.storage.local.set({policy: res.policy});  // grant first, then drop the request
@@ -135,13 +140,23 @@ function renderContext(s) {
   cur.replaceChildren(el("div", {className: "title", textContent: ctx.docName || "Untitled"}), el("div", {className: "id", textContent: ctx.did}),
     ...(branch ? [el("div", {className: "title", textContent: `Branch: ${branch}`})] : []),
     ...(ctx.eid ? [el("div", {className: "title", textContent: `Open tab: ${openTab() ? tabLabel(openTab()) : ctx.eid}`})] : []));
-  if (ctx.wvm !== "w" && ctx.wvm) notes.push("Grants apply to branches; open a branch to grant access.");
+  if (ctx.wvm === "v" && ctx.eid) notes.push("Version: read only. You can grant read on this tab at this version, e.g. to insert parts from a library.");
+  else if (ctx.wvm !== "w" && ctx.wvm) notes.push("Grants apply to branches; open a branch to grant access.");
   else if (ctx.wvm === "w" && !ctx.eid) notes.push("Open a tab to use presets.");
   if (listingError) notes.push("Could not load tab names");
   cur.append(...notes.map(n => el("div", {className: "warn small", textContent: n})));
 }
 function renderPresets(s) {
-  const sec = $("presets"); sec.hidden = !(ctx?.wvm === "w" && ctx.eid);
+  const sec = $("presets");
+  if (ctx?.wvm === "v" && ctx.vid && ctx.eid) {
+    // Version page: the only grant is read on this tab at this version.
+    sec.hidden = false;
+    const on = versionTabGranted(s.eff, ctx.did, ctx.vid, ctx.eid);
+    sec.replaceChildren(el("div", {className: "row add"}, el("button", {textContent: on ? "Remove read on this tab (this version)" : "Add this tab: read (this version)",
+      onclick: () => change(base => on ? revokeVersionTab(base, ctx.did, ctx.vid, ctx.eid) : grantVersionTab(base, ctx.did, ctx.vid, ctx.eid, {doc: ctx.docName}), ctx.did)})));
+    return;
+  }
+  sec.hidden = !(ctx?.wvm === "w" && ctx.eid);
   if (sec.hidden) return;
   const now = presetOf(s.eff, ctx);  // effective grants: a created grant is never hidden behind a preset
   const labels = {tab_read: `This tab only: read only ${openTab()?.name || ctx.eid}`, tab: `This tab only: read + write ${openTab()?.name || ctx.eid}`, tab_read_rest: "This tab, read the rest of the document (this branch)",
@@ -199,6 +214,9 @@ function renderAll(s) {
     el("span", {className: "id grow", textContent: docLabel(id, entry) + (entry.source === "created" ? " (created)" : "")}),
     // Drops the stored entry, and the worker drops the created entry and grants (it owns "created").
     el("button", {textContent: "Revoke", onclick: async () => { await change(base => revokeDocument(base, id)); await chrome.runtime.sendMessage({type: "revoke_created", did: id}); }})));
+  // Standard Content is one line, not one entry per component document (granted read only by the worker).
+  const standard = standardIds(s.standard_content).length;
+  if (standard) items.push(el("li", {className: "muted small", textContent: `Onshape Standard Content: read only (${standard} component documents)`}));
   $("docs").replaceChildren(...(items.length ? items : [el("li", {className: "muted", textContent: "None. The agent can only list tabs."})]));
 }
 // REST calls the worker sent today, the caps in force and the endpoints Onshape (or the guard) paused.
@@ -259,8 +277,9 @@ async function loadListings() {
 // Context follows the active tab: the side panel stays open across tab and URL changes.
 async function setContext() {
   const [active] = await chrome.tabs.query({active: true, currentWindow: true, url: "https://cad.onshape.com/*"});
-  const did = didFromUrl(active?.url)?.toLowerCase(), target = targetFromUrl(active?.url), grantable = target?.wvm === "w";
-  ctx = did ? {did, wvm: target?.wvm ?? null, wid: grantable ? target.wvmid.toLowerCase() : "", eid: grantable ? (target.eid ?? "").toLowerCase() : "", docName: docName(active.title), branchName: "", tabs: []} : null;
+  const did = didFromUrl(active?.url)?.toLowerCase(), target = targetFromUrl(active?.url), grantable = target?.wvm === "w", version = target?.wvm === "v";
+  ctx = did ? {did, wvm: target?.wvm ?? null, wid: grantable ? target.wvmid.toLowerCase() : "", vid: version ? target.wvmid.toLowerCase() : "",
+    eid: grantable || version ? (target.eid ?? "").toLowerCase() : "", docName: docName(active.title), branchName: "", tabs: []} : null;
   branches = {}; listingError = false;
   await render();
   $("custom").open = presetOf((await load()).eff, ctx ?? {did: "", wid: "", eid: ""}) === "custom";
