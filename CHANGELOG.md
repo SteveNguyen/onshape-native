@@ -3,7 +3,7 @@
 Versions follow the extension manifest (`extension/manifest.json`); each entry also
 covers the MCP server changes made since the previous bump. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.7.8 — 2026-12-01
 
 ### Added
 - `ui.assembly.GBTUiAssemblyUpdateInstanceConfiguration` is a verified native command (no untested opt-in):
