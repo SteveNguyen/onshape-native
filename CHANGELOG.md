@@ -3,6 +3,13 @@
 Versions follow the extension manifest (`extension/manifest.json`); each entry also
 covers the MCP server changes made since the previous bump. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+- `ui.assembly.GBTUiAssemblyUpdateInstanceConfiguration` is a verified native command (no untested opt-in):
+  change a part instance's list configuration in place (e.g. a library screw 2.5x8 -> 2x6), keeping the
+  instance and its mates. Verified on a test assembly; SKILL.md has the body and the fastener-length method.
+
 ## 0.7.7 — 2026-12-01
 
 ### Added

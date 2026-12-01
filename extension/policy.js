@@ -73,6 +73,7 @@ export const NATIVE_KNOWN = new Set([
   "ui.sketch.GBTUiSketchModifyDimensionCall",
   "ui.assembly.GBTUiAssemblyInsertOccurrence", "ui.GBTUiBatchPartPropertyChange", "ui.assembly.GBTUiChangeOccurrenceFixedStatus",
   "ui.GBTUiSpecifyFeature", "ui.document.GBTUiEditElementGroups", "partstudiofolders.GBTUiDeleteFolder", "ui.GBTUiReorderFeatures",
+  "ui.assembly.GBTUiAssemblyUpdateInstanceConfiguration",
   ...NATIVE_READS,
 ]);
 // An untested command (the "allow untested native commands" opt-in) must not reach versioning, branches, release,

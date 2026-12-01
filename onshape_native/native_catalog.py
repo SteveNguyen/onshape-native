@@ -14,7 +14,9 @@ READS = {
 VERIFIED = {"ui.assembly.GBTUiAssemblyInsertOccurrence", "ui.assembly.GBTUiAssemblyTreeItemDefinitionRequest", "ui.GBTUiBatchPartPropertyChange", "ui.GBTUiMassPropCall", "ui.assembly.GBTUiChangeOccurrenceFixedStatus",
             "ui.GBTUiUpdateEditRollbackState", "ui.GBTUiBeginEdit", "ui.GBTUiSpecifyFeature", "ui.GBTUiCommit",
             "ui.document.GBTUiEditElementGroups", "partstudiofolders.GBTUiCreateFolder",
-            "partstudiofolders.GBTUiDeleteFolder", "ui.GBTUiRenameFeature", "ui.GBTUiReorderFeatures"}
+            "partstudiofolders.GBTUiDeleteFolder", "ui.GBTUiRenameFeature", "ui.GBTUiReorderFeatures",
+            # Verified 2026-12-01 on a test assembly: list (enum) configuration of a part instance, small -> large.
+            "ui.assembly.GBTUiAssemblyUpdateInstanceConfiguration"}
 
 
 def records():
