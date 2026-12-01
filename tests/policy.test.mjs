@@ -626,6 +626,10 @@ test('native commands map to modes', () => {
   needs(native('ui.GBTUiMassPropCall'), [tab(A, W, E, 'read')]);
   needs(native('ui.GBTUiCommit'), [tab(A, W, E, 'write')]);
   needs(native('ui.document.GBTUiEditElementGroups'), [tab(A, W, E, 'write'), action(A, 'tabs')]);
+  // Changing an instance's list configuration is a plain write on the assembly tab (instance node ids are not documents).
+  needs(native('ui.assembly.GBTUiAssemblyUpdateInstanceConfiguration', {instanceNodeIds: ['MzGajzstpXOaOPK14'],
+    configuration: [{$type: 'bsedit.GBTMParameterEnum', parameterId: 'List_x', enumName: 'List_x_conf', value: '_2x5', namespace: ''}]}),
+    [tab(A, W, E, 'write')]);
   for (const c of ['ui.document.GBTUiDeleteElements', 'ui.document.GBTUiCopyElements', 'ui.document.GBTUiRenameElement', 'ui.document.GBTUiInsertElement'])
     hasNeed(native(c), action(A, 'tabs'));
   // Branch, version and document-level commands are refused; mirroring creates derived tabs.

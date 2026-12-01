@@ -175,6 +175,16 @@ Assemblies:
   `includeNonSolids=true`, so an insert looks like a no-op without it. Never fall
   back to `isWholePartStudio`: that inserts every loose body. Check with
   `includeNonSolids=true` before retrying any insert.
+- To change an instance's list configuration (e.g. swap a library screw 2.5x8 -> 2x6
+  without re-mating): read the source tab's options with `getConfiguration` (parameterId,
+  enumName, option values), then `native_write` `ui.assembly.GBTUiAssemblyUpdateInstanceConfiguration`
+  on the assembly tab with `{instanceNodeIds: [instance id], configuration: [{$type:
+  "bsedit.GBTMParameterEnum", parameterId, enumName, value: "<option>", namespace: ""}]}`.
+  The instance and its mates stay; check the read-back `configuration`, mate status and which
+  occurrences moved. Before choosing a fastener length, measure the hole (section the mating
+  part) and where the current one ends (interference overlaps). Standard Content sizes are 17
+  dimension parameters filled by Onshape's insert dialog: a REST insert gets the default size,
+  so ask the user to pick the size there.
 - To reproduce a known layout, place instances with `occurrencetransforms`
   (`isRelative: false`, row-major 4x4, metres) and verify the read-back transform.
   To make several placed instances rigid without moving them, add a group:
