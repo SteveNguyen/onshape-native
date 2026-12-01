@@ -3,6 +3,13 @@
 Versions follow the extension manifest (`extension/manifest.json`); each entry also
 covers the MCP server changes made since the previous bump. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+- `scripts/frontend_profile.py`: checks the live Onshape build against the newest extension profile and
+  finds the new module IDs from the public bundles (`--apply` inserts them in both adapters, `--evidence`
+  writes the record). Procedure in `docs/frontend-updates.md`.
+
 ## 0.7.6 — 2026-12-01
 
 ### Fixed

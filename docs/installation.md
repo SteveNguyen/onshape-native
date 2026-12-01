@@ -90,7 +90,7 @@ Limits:
 - **Missing client CLI:** put `codex` or `claude` on PATH, or choose `generic`.
 - **Extension disconnected:** check the loaded extension, signed-in Onshape tab, and loopback port 8766. Browser and server must share the same host.
 - **Disconnected right after an update:** bridge protocol 2 (signed requests, mutual WebSocket auth) does not talk to older extensions or servers. Reload the extension and restart the AI client.
-- **"Unsupported Onshape frontend build":** Onshape released a new client and moved the editor modules the native tools load. REST tools keep working; native tools need an extension update with the new profile (see `docs/evidence/frontend-*.md` for the procedure). `bridge_status` shows it per tab as `editor: unavailable`.
+- **"Unsupported Onshape frontend build":** Onshape released a new client and moved the editor modules the native tools load. REST tools keep working; native tools need an extension update with the new profile ([frontend updates](frontend-updates.md): `scripts/frontend_profile.py` finds it). `bridge_status` shows it per tab as `editor: unavailable`.
 - **"Onshape editor is disconnected" / HTTP 401:** the editor tab lost its connection or the Onshape session expired. Log in again if needed and reload (F5) the editor tabs; `bridge_status` shows each tab's `editor` state.
 - **Old tool behavior:** rerun the installer and restart the client; plugin installations contain separate source copies.
 - **New extension location:** remove the old unpacked extension and load the printed directory.
