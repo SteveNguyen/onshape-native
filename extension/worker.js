@@ -60,7 +60,9 @@ async function run(job, current) {
     return {tab_id:tab.id, url, status:tab.status, next:"Wait for native_state to succeed; opening a tab does not mean the editor is ready."};
   }
   if (job.kind === "tabs") {
-    return tabContext(chrome, current);
+    const probe = async (tabId, target) => (await chrome.scripting.executeScript({target: {tabId}, world: "MAIN",
+      func: pageCommand, args: [{kind: "probe", target}]}))?.[0]?.result;
+    return tabContext(chrome, current, probe);
   }
   const tab = await resolveTab(job);
   const results = await chrome.scripting.executeScript({target: {tabId: tab.id}, world: "MAIN",

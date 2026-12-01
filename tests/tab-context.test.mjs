@@ -58,6 +58,42 @@ test('unauthorized tab titles and URLs are withheld and every tab reports author
   assert.deepEqual(tabs[2], {id: 3, active: false, window_id: 1, authorized: false});
 });
 
+test('authorized workspace element tabs report editor health; others are never probed', async () => {
+  const urls = [u(`${A}/w/${B}/e/${C}`), u(`${A}/w/${B}/e/${A}`), u(`${A}/v/${C}/e/${C}`), u(`${A}/w/${B}/e/${B}`), u(`${A}/w/${B}/e/${C}`)];
+  const g = {version: 2, docs: {[A]: {actions: {}, branches: {[B]: {tabs: {[C]: {mode: 'read'}, [B]: {mode: 'read'}}}}}}};
+  const browser = ctx(urls); const probed = [];
+  const answers = {1: {connected: true}, 4: {error: 'Unsupported Onshape frontend build [runtime-bootstrap: 1:module-unavailable]'}, 5: {connected: false}};
+  const {tabs} = await tabContext(browser, g, async (id, target) => { probed.push([id, target]); return answers[id]; });
+  // Tab 2 is unauthorized and tab 3 is a version: neither is touched.
+  assert.deepEqual(probed.map(p => p[0]).sort(), [1, 4, 5]);
+  assert.deepEqual(probed.find(p => p[0] === 1)[1], {did: A, wid: B, eid: C});
+  assert.equal(tabs[0].editor, 'connected');
+  assert.equal(tabs[1].editor, undefined);
+  assert.equal(tabs[2].editor, undefined);
+  assert.equal(tabs[3].editor, 'unavailable'); assert.match(tabs[3].editor_error, /Unsupported Onshape frontend build/);
+  assert.equal(tabs[4].editor, 'disconnected');
+});
+
+test('a hung or discarded editor tab does not block bridge_status', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const urls = [u(`${A}/w/${B}/e/${C}`), u(`${A}/w/${B}/e/${C}`)];
+  const browser = {tabs: {query: async () => [{id: 1, windowId: 1, url: urls[0]}, {id: 2, windowId: 1, url: urls[1], discarded: true}]},
+    windows: {getLastFocused: async () => ({id: 1, focused: true})}};
+  let probes = 0;
+  const pending = tabContext(browser, grant(A, B, C, 'read'), () => { probes++; return new Promise(() => {}); });
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(3000);
+  const {tabs} = await pending;
+  assert.equal(probes, 1);
+  assert.equal(tabs[0].editor, 'unavailable'); assert.match(tabs[0].editor_error, /within 3 s/);
+  assert.equal(tabs[1].editor, 'not_loaded');
+});
+
+test('without a probe the report is unchanged', async () => {
+  const {tabs} = await tabContext(ctx([u(`${A}/w/${B}/e/${C}`)]), grant(A, B, C, 'read'));
+  assert.equal('editor' in tabs[0], false);
+});
+
 test('window closing race returns unknown context, never an invented current tab', async () => {
   const result = await tabContext({tabs: {query: async () => [{id: 1}]},
     windows: {getLastFocused: async () => {throw new Error('Window closed');}}});

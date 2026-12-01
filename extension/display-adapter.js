@@ -46,7 +46,7 @@ export async function displayCommand(job) {
     const before = micro();
     const connected = () => controller.connection?.isClosed?.() === false;
     const assertRevision = () => {
-      if (!connected()) throw new Error('Onshape editor is disconnected. Reconnect that tab before writing; no command was sent.');
+      if (!connected()) throw new Error('Onshape editor is disconnected. Ask the user to reload (F5) that tab, or to log in again if the session expired; no command was sent.');
       if (controller.__onshapeNativePendingDisplayRpc?.pending) throw new Error('A previous display RPC is still pending. Inspect state or reload the saved element; do not replay it.');
       if (job.expected_microversion !== micro()) throw new Error('Display revision changed. Read fresh display_state.');
       if (model.get('idEditingFeature')) throw new Error('Finish the open feature edit before changing display or previewing motion.');

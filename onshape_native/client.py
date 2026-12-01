@@ -110,6 +110,13 @@ class Client:
                    f" for {wait} s" if str(wait).isdigit() else ""
             raise OnshapeError(f"Onshape HTTP 429 (rate limit) on {method} {path}: Onshape asks to wait{when}. "
                                "Do not retry or work around it with other endpoints; tell the user.")
+        # The browser session is the only credential: 401 means it ended; an expired login has also returned 403.
+        if status == 401:
+            raise OnshapeError(f"Onshape HTTP 401 on {method} {path}: the Onshape session expired. Ask the user to log in "
+                               "again in the browser and reload (F5) the Onshape editor tabs, then retry.")
+        if status == 403:
+            raise OnshapeError(f"Onshape HTTP 403 on {method} {path}: no permission for this resource, or the Onshape session "
+                               "expired. If other calls fail too, ask the user to log in again and reload (F5) the editor tabs.")
         if not 200 <= status < 300:
             raise OnshapeError(f"Onshape browser HTTP {status}. Inspect state before retrying writes.")
         if data.get("encoding") == "base64":

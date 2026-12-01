@@ -3,11 +3,26 @@
 Versions follow the extension manifest (`extension/manifest.json`); each entry also
 covers the MCP server changes made since the previous bump. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.7.6 — 2026-12-01
 
 ### Fixed
+- Onshape client 1.224 moved the editor controller and serializer registry modules; added the
+  1.224 profile (evidence: `docs/evidence/frontend-2026-12-01.md`).
 - `measure_fit` cylinder: `a` is the bore and `b` the shaft; the diametral clearance is signed (negative = press
   fit). It used to take the larger diameter as the bore, so a press fit read as a clearance.
+
+### Added
+- `bridge_status` reports each authorized workspace editor tab's health: `editor` is `connected`,
+  `disconnected`, `not_loaded`, `unknown` or `unavailable` (with `editor_error`, e.g. an unsupported
+  Onshape frontend build). Read-only probe, 3 s per tab, unauthorized tabs are never touched.
+
+### Changed
+- REST 401 reports an expired Onshape session (log in again, reload the editor tabs); 403 names both
+  causes (no permission, or expired session). "Editor disconnected" errors say to reload the tab.
+
+### Known limitation
+- Each Onshape frontend release renumbers its modules; native tools stop with "Unsupported Onshape
+  frontend build" until a new profile is added (see `docs/evidence/`). REST tools keep working.
 
 ## 0.7.5 — 2026-11-02
 

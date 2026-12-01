@@ -98,6 +98,11 @@ export async function pageCommand(job) {
     const value = documentModel?.get("microversionId");
     return typeof value === "string" ? value : value?.theId || "";
   };
+  // bridge_status health probe: read-only, no model data. Reaching here proves the frontend profile resolved.
+  if (job.kind === "probe") {
+    const isClosed = controller.connection?.isClosed;
+    return {microversion: getMicroversion(), connected: typeof isClosed === "function" ? !isClosed.call(controller.connection) : null};
+  }
   // The serializer registry includes nested types absent from the public barrel,
   // e.g. partstudio.GBTPSOIdentity in material and assembly insertion payloads.
   const registry = require(profile.registry)?.E15;
@@ -233,7 +238,7 @@ export async function pageCommand(job) {
     throw new Error("Native revision changed or unavailable. Read native_state before editing.");
   }
   if (job.body?.elementId && job.body.elementId !== target.eid) throw new Error("Body elementId differs from target.");
-  if (controller.connection?.isClosed?.() === true) throw new Error("Onshape editor is disconnected. Reconnect the exact tab before sending native commands; nothing was sent.");
+  if (controller.connection?.isClosed?.() === true) throw new Error("Onshape editor is disconnected. Ask the user to reload (F5) that tab, or to log in again if the session expired; nothing was sent.");
   const Type = constructors.get(job.command);
   if (!Type) throw new Error("Native command type unavailable.");
   const typedBody = {...job.body, $type: job.command};

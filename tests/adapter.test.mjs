@@ -170,6 +170,21 @@ test('1.223 frontend profile resolves state',async()=>{
   assert.equal((await pageCommand({kind:'state',target})).microversion,micro);
 });
 
+test('probe reports editor connection and revision without model data',async()=>{
+  const modules=setup();
+  assert.deepEqual(await pageCommand({kind:'probe',target}),{microversion:micro,connected:null});
+  const controller=modules[3392].GI.getOpenDocumentController();
+  controller.connection={isClosed:()=>false};
+  assert.deepEqual(await pageCommand({kind:'probe',target}),{microversion:micro,connected:true});
+  controller.connection={isClosed:()=>true};
+  assert.deepEqual(await pageCommand({kind:'probe',target}),{microversion:micro,connected:false});
+  assert.equal(sent.length,0);
+});
+test('probe surfaces an unsupported frontend build as an error',async()=>{
+  const modules=setup();delete modules[3392];
+  assert.match((await pageCommand({kind:'probe',target})).error,/Unsupported Onshape frontend build/);
+});
+
 // Onshape 1.224 (bundles captured 2026-12-01): the controller moved again; the message barrel kept 58519.
 test('1.224 frontend profile resolves state',async()=>{
   const modules=setup(undefined,true);
