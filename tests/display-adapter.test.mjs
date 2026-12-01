@@ -195,3 +195,11 @@ test('1.223 frontend profile resolves display rows and section helpers',async()=
  assert.equal((await run('inspect')).complete,true);
  assert.equal((await run('camera',{action:'section',plane})).verified,true);
 });
+
+// Onshape 1.224 (bundles captured 2026-12-01): only the controller module moved among the display dependencies.
+test('1.224 frontend profile resolves display rows and section helpers',async()=>{
+ const env=setup({current:true}),m=env.modules;
+ for(const [from,to] of [[96402,58519],[87539,86407],[65443,62454],[41413,79244]]){m[to]=m[from];delete m[from];}
+ assert.equal((await run('inspect')).complete,true);
+ assert.equal((await run('camera',{action:'section',plane})).verified,true);
+});

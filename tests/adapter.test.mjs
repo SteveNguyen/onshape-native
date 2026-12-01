@@ -169,3 +169,10 @@ test('1.223 frontend profile resolves state',async()=>{
   modules[58519]=modules[96402];modules[94403]=modules[87539];delete modules[96402];delete modules[87539];
   assert.equal((await pageCommand({kind:'state',target})).microversion,micro);
 });
+
+// Onshape 1.224 (bundles captured 2026-12-01): the controller moved again; the message barrel kept 58519.
+test('1.224 frontend profile resolves state',async()=>{
+  const modules=setup(undefined,true);
+  modules[58519]=modules[96402];modules[86407]=modules[87539];delete modules[96402];delete modules[87539];
+  assert.equal((await pageCommand({kind:'state',target})).microversion,micro);
+});
