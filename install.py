@@ -15,7 +15,7 @@ from urllib.request import urlopen
 import zipfile
 
 # Public project coordinates, not a developer's filesystem or credentials.
-REPOSITORY = 'godbrigero/onshape-native'
+REPOSITORY = 'SteveNguyen/onshape-native'
 MARKER = '.onshape-native-source.json'
 
 

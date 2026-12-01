@@ -27,11 +27,11 @@ async function resolveTab(job) {
     if (job.tab_id == null && matches.length === 1) return matches[0];
     const selected = matches.find(t => t.id === job.tab_id);
     if (selected) return selected;
-    if (!matches.length) throw new Error("Open the exact target workspace/element in Comet.");
+    if (!matches.length) throw new Error("Open the exact target workspace/element in the browser.");
     throw new Error(job.tab_id == null ? "Multiple matching tabs; provide tab_id from bridge_status." : "That tab_id does not show the target element; see bridge_status.");
   }
   const selected = job.tab_id ? tabs.find(t => t.id === job.tab_id) : tabs.find(t => t.active) || tabs[0];
-  if (!selected) throw new Error("Open an Onshape tab in Comet.");
+  if (!selected) throw new Error("Open an Onshape tab in the browser.");
   return selected;
 }
 
