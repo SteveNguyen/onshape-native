@@ -7,6 +7,7 @@ spec = importlib.util.spec_from_file_location("frontend_profile", ROOT / "script
 fp = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fp)
 
+# Baseline of the synthetic builds below (the 1.224 layout); independent of the adapters' newest profile.
 CURRENT = {"classes": 58519, "controller": 86407, "registry": 96119, "sidebar": 62454, "webgl": 79244}
 
 
@@ -69,7 +70,8 @@ def test_both_adapters_share_one_profile_list_and_it_parses():
         start = text.index("const profiles = [")
         blocks.append(text[start:text.index("];", start)])
     assert blocks[0] == blocks[1], "keep the bootstrap identical in both injected adapters"
-    assert fp.current_profile() == CURRENT
+    newest = fp.current_profile()
+    assert list(newest) == list(fp.ORDER) and all(isinstance(v, int) for v in newest.values())
 
 
 def test_apply_inserts_the_profile_first_in_both_adapters(tmp_path, monkeypatch):
@@ -90,6 +92,7 @@ def run(monkeypatch, build, *args):
     html = "<script>clientPackageVersion = `1.225.1`;</script>" + "".join(
         f'<script src="/js/{name}"></script>' for name in build)
     monkeypatch.setattr(fp, "fetch", lambda url: html if url == fp.SIGNIN else build[url.rsplit("/", 1)[-1]])
+    monkeypatch.setattr(fp, "current_profile", lambda: CURRENT)  # compare with the synthetic baseline
     return fp.main(list(args))
 
 
