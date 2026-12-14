@@ -3,6 +3,14 @@
 Versions follow the extension manifest (`extension/manifest.json`); each entry also
 covers the MCP server changes made since the previous bump. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.7.9 — 2026-12-14
+
+### Fixed
+- Onshape client 1.225 moved all five editor modules the injected adapters load (native tools failed with
+  "Unsupported Onshape frontend build"); added the 1.225 profile (evidence: `docs/evidence/frontend-2026-12-14.md`).
+- `tests/test_frontend_profile.py` no longer pins the adapters' newest profile, so a profile update no
+  longer breaks its synthetic-build tests.
+
 ## 0.7.8 — 2026-12-01
 
 ### Added

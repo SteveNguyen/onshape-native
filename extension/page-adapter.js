@@ -69,6 +69,7 @@ export async function pageCommand(job) {
   if (chunks.at(-1)?.[0]?.[0] === marker) chunks.pop();
   if (typeof require !== "function") throw new Error("Onshape webpack runtime is not initialized; wait for the editor.");
   const profiles = [
+    {classes:75709, controller:63622, registry:11673, sidebar:65204, webgl:55570},  // 1.225.1796928448990
     {classes:58519, controller:86407, registry:96119, sidebar:62454, webgl:79244},
     {classes:58519, controller:94403, registry:17722, sidebar:62454, webgl:79244},
     {classes:96402, controller:87539, registry:49857, sidebar:65443, webgl:41413},
